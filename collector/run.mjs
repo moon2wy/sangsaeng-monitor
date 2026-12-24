@@ -6,7 +6,8 @@ import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {openDB,meta,setMeta} from './lib.mjs';
-import {collect,INTERVAL} from './collector.mjs';
+import {collect,INTERVAL,retryAt,retryDue} from './collector.mjs';
+import {readConfig,judgeNew} from './ai.mjs';
 import {buildSite,writeSite} from './export.mjs';
 import {git,pull,publish} from './publish.mjs';
 
@@ -36,7 +37,11 @@ let db,busy=false,pending=false;
 const canPublish=process.platform==='win32'||process.env.SANGSAENG_PUBLISH==='1';
 
 async function upload(message){
-  writeSite(dataDir,buildSite(db));
+  const config=readConfig(root);
+  // AI 판정은 있으면 좋은 것. 키가 없거나 실패해도 기준표 점수로 계속한다.
+  try{const n=await judgeNew(db,config,{dataDir:dirname(dbPath),log});if(n)log(`AI 적합도 판정 ${n}건`);}
+  catch(e){log('AI 판정 건너뜀 (기준표 점수 사용):',short(e));}
+  writeSite(dataDir,buildSite(db,new Date(),config));
   if(!canPublish){log('업로드 생략 (수집 PC가 아님)');return;}
   try{
     if(await publish(root,'docs/data',message))log('GitHub 업로드 완료');
@@ -72,8 +77,8 @@ async function checkLogin(){
   }
 }
 
-function due(){const last=meta(db,'lastAttempt');return !last||Date.now()-new Date(last).getTime()>=INTERVAL;}
-function nextText(){const last=meta(db,'lastAttempt');return last?new Date(new Date(last).getTime()+INTERVAL).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'지금';}
+function due(){if(retryDue(db))return true;if(retryAt(db))return false;const last=meta(db,'lastAttempt');return !last||Date.now()-new Date(last).getTime()>=INTERVAL;}
+function nextText(){if(retryAt(db))return new Date(retryAt(db)).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})+' (재시도)';const last=meta(db,'lastAttempt');return last?new Date(new Date(last).getTime()+INTERVAL).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false}):'지금';}
 
 // 지난번 수집이 끝나지 않은 채 남아 있으면(수집 중에 창을 닫는 등) 정리하고 바로 다시 수집하게 한다.
 // 단일 실행 잠금을 잡은 뒤에만 부르므로, 이때 '진행 중'인 기록은 모두 멈춘 것이다.

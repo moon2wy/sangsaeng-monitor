@@ -8,21 +8,22 @@ const STATUSES=['신청예정','신청중','신청완료'];
 const PROGRESSES=['예정','모집중','진행중','평가','종료'];
 const REGIONS=['전국','서울','부산','대구','인천','광주','대전','울산','세종','경기','강원','충북','충남','전북','전남','경북','경남','제주'];
 const TRACK={review:'검토 중',applied:'지원함',skip:'제외'};
-const TITLES={open:'진행 중인 공고',interest:'관심 공고',new:'새로 발견한 공고',mine:'내 공고',all:'전체 공고'};
-const SORT_LABEL={registered:'등록순 · 최신 등록부터',deadline:'마감순 · 마감 임박부터',found:'발견순 · 최근 발견부터',track:'검토 상태순'};
-const DEFAULT_SORT={open:'deadline',interest:'deadline',new:'found',mine:'track',all:'registered'};
+const TITLES={pick:'KESS 추천 공고',open:'진행 중인 공고',interest:'관심 공고',new:'새로 발견한 공고',mine:'내 공고',all:'전체 공고'};
+const SORT_LABEL={fit:'적합도순 · 높은 것부터',registered:'등록순 · 최신 등록부터',deadline:'마감순 · 마감 임박부터',found:'발견순 · 최근 발견부터',track:'검토 상태순'};
+const DEFAULT_SORT={pick:'fit',open:'deadline',interest:'deadline',new:'found',mine:'track',all:'registered'};
 const PAGE=30,DAY=86400000,STALE_HOURS=30,STRIP_DAYS=14,URGENT=3;
 const WD=['일','월','화','수','목','금','토'];
 
 let meta=null,open=[],archive=null,archiveLoading=null,view='all',category='',dueDate='',shown=PAGE,loadedAt=0;
-let defaults={keywords:[],orgs:[]},editing=null;
+const FIT_NAME={high:'높음',mid:'보통',low:'낮음'};
+let defaults={keywords:[],orgs:[],exclude:[]},fitCfg=null,endpoint='',editing=null;
 
 // ── 기기별 저장 (읽음·즐겨찾기·검토 상태·관심 설정). 저장소가 막혀 있어도 화면은 동작한다.
 const KEY='sangsaeng-moa:v1';
 let store={read:{},fav:{},track:{},interest:null};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')store={read:s.read||{},fav:s.fav||{},track:s.track||{},interest:s.interest||null};}catch{}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store));}catch{toast('이 브라우저에서는 저장할 수 없어 새로고침하면 사라집니다.');}}
-const interest=()=>store.interest||defaults;
+const interest=()=>store.interest?{exclude:defaults.exclude,...store.interest}:defaults;
 
 // ── 유틸
 const fmt=n=>Number(n).toLocaleString('ko-KR');
@@ -50,11 +51,19 @@ const trackOf=r=>store.track[r.i]?.s||'';
 const isSkipped=r=>trackOf(r)==='skip';
 const splitList=v=>[...new Set(String(v).split(/[,\n]/).map(x=>x.trim()).filter(Boolean))];
 function interestHit(r){
-  const {keywords,orgs}=interest(),t=(r.t||'').toLowerCase(),o=r.o||'';
-  return keywords.some(k=>t.includes(k.toLowerCase()))||orgs.some(k=>o.includes(k));
+  return MoaMail.match(r,interest());
 }
+// 신청할 수 있는 공고만 적합도를 매긴다.
+let fitCache=new WeakMap();
+function fitOf(r){
+  if(!fitCfg||!MoaMail.canApply(r))return null;
+  let f=fitCache.get(r);if(!f)fitCache.set(r,f=KessFit.of(r,fitCfg));
+  return f;
+}
+const isPick=r=>fitOf(r)?.level==='high';
 
 async function getJSON(path,v){
+  if(window.MOA_DEMO)return window.MOA_DEMO.getJSON(path);
   const res=await fetch(`${path}?v=${encodeURIComponent(v)}`,{cache:'no-cache'});
   if(!res.ok)throw Error(`${path} ${res.status}`);
   return res.json();
@@ -65,7 +74,8 @@ function refreshSnapshots(list){for(const r of list){if(store.fav[r.i])store.fav
 async function load(){
   try{
     const [m,cfg]=await Promise.all([getJSON('data/meta.json',Date.now()),getJSON('config.json',Date.now()).catch(()=>null)]);
-    if(cfg?.interest)defaults={keywords:splitList((cfg.interest.keywords||[]).join(',')),orgs:splitList((cfg.interest.orgs||[]).join(','))};
+    if(cfg?.interest)defaults={keywords:splitList((cfg.interest.keywords||[]).join(',')),orgs:splitList((cfg.interest.orgs||[]).join(',')),exclude:splitList((cfg.interest.exclude||[]).join(','))};
+    if(cfg){fitCfg=cfg.fit||null;endpoint=cfg.notify?.endpoint||'';fitCache=new WeakMap();}
     const changed=!meta||m.lastAttempt!==meta.lastAttempt||m.lastSuccess!==meta.lastSuccess;
     meta=m;loadedAt=Date.now();
     if(changed){open=await getJSON('data/open.json',m.lastAttempt||'0');archive=null;archiveLoading=null;}
@@ -90,6 +100,7 @@ function ensureArchive(){
 
 // ── 필터
 function setup(){
+  for(const [v,t] of [['','전체'],['high','높음만'],['mid','보통 이상']])$('#fit').append(new Option(t,v));
   const box=$('#categories');
   for(const [code,label] of [['','전체 분야'],...CATS]){
     const b=el('button',code?'':'selected',label);b.dataset.c=code;b.setAttribute('aria-pressed',String(!code));box.append(b);
@@ -107,6 +118,7 @@ function mineRows(){
 function sourceRows(){
   const hide=!$('#showSkipped').checked;
   if(view==='open')return hide?open.filter(r=>!isSkipped(r)):open;
+  if(view==='pick')return open.filter(r=>isPick(r)&&(!hide||!isSkipped(r)));
   if(view==='interest')return open.filter(r=>interestHit(r)&&(!hide||!isSkipped(r)));
   if(view==='new')return open.filter(r=>isRecent(r)&&(!hide||!isSkipped(r)));
   if(view==='mine')return mineRows();
@@ -115,7 +127,7 @@ function sourceRows(){
 function readFilters(){
   const v=id=>$('#'+id).value.trim();
   let from=v('from'),to=v('to');if(from&&to&&from>to)[from,to]=[to,from];
-  return {title:v('qTitle').toLowerCase(),org:v('qOrg').toLowerCase(),from,to,g:v('target'),s:v('status'),p:v('progress'),rg:v('region')};
+  return {title:v('qTitle').toLowerCase(),org:v('qOrg').toLowerCase(),from,to,g:v('target'),s:v('status'),p:v('progress'),rg:v('region'),fit:v('fit')};
 }
 function regionHit(r,rg){
   if(!rg)return true;
@@ -130,6 +142,7 @@ function match(r,f,skip){
   if(f.org&&!(r.o||'').toLowerCase().includes(f.org))return false;
   if(f.from&&!(r.se&&r.se>=f.from))return false;
   if(f.to&&!(r.ss&&r.ss<=f.to))return false;
+  if(f.fit){const x=fitOf(r)?.level;if(x!=='high'&&!(f.fit==='mid'&&x==='mid'))return false;}
   if(skip!=='g'&&f.g&&r.g!==f.g)return false;
   if(skip!=='s'&&f.s&&r.s!==f.s)return false;
   if(skip!=='p'&&f.p&&r.p!==f.p)return false;
@@ -142,7 +155,8 @@ function renderSync(){
   const run=meta.runs?.[0],s=$('#sync');
   const hours=meta.lastSuccess?(Date.now()-new Date(meta.lastSuccess))/3600000:Infinity;
   let cls='sync',text=`${when(meta.lastSuccess)} 수집`,title=`마지막 수집 ${when(meta.lastSuccess)} (${ago(meta.lastSuccess)})`;
-  if(run?.status==='error'){cls+=' error';text='최근 수집 실패';title=`${when(run.started)} 수집 실패: ${run.message}. 마지막 성공 ${ago(meta.lastSuccess)}`;}
+  if(run?.status==='error'&&meta.retryAt&&new Date(meta.retryAt)>Date.now()-3600000){cls+=' warn';text='수집 재시도 대기';title=`${when(run.started)} ${run.message}. 마지막 성공 ${ago(meta.lastSuccess)}`;}
+  else if(run?.status==='error'){cls+=' error';text='최근 수집 실패';title=`${when(run.started)} 수집 실패: ${run.message}. 마지막 성공 ${ago(meta.lastSuccess)}`;}
   else if(hours>STALE_HOURS){cls+=' warn';text=`${ago(meta.lastSuccess)} 수집 · 수집기 확인 필요`;title='하루 넘게 새 수집이 없습니다. 회사 PC의 수집기가 켜져 있는지 확인하세요.';}
   s.className=cls;s.textContent=text;s.title=title;
   $('#baselineInfo').textContent=`${title}. 첫 기준 수집은 ${when(meta.baselineAt)}이고, 이때 있던 공고에는 NEW를 붙이지 않습니다. 상생누리 공개 목록 ${fmt(meta.sourceTotal)}건.`;
@@ -174,14 +188,18 @@ function renderStrip(applying){
 function renderInterestBar(){
   const bar=$('#interestBar');bar.hidden=view!=='interest';
   if(view!=='interest')return;
-  const {keywords,orgs}=interest(),form=$('#interestForm');
+  const {keywords,orgs,exclude}=interest(),form=$('#interestForm');
+  $('#mailBtn').hidden=!endpoint;
   $('#interestSummary').replaceChildren(
     el('span','lbl','키워드'),...(keywords.length?keywords.map(k=>el('span','tag',k)):[el('span','none','없음')]),
-    el('span','lbl','기관'),...(orgs.length?orgs.map(k=>el('span','tag',k)):[el('span','none','없음')]));
-  if(form.hidden){$('#kwInput').value=keywords.join(', ');$('#orgInput').value=orgs.join(', ');}
+    el('span','lbl','기관'),...(orgs.length?orgs.map(k=>el('span','tag',k)):[el('span','none','없음')]),
+    ...(exclude.length?[el('span','lbl','제외'),...exclude.map(k=>el('span','tag off',k))]:[]));
+  $('#mailWhat').textContent=`키워드 ${keywords.join(', ')||'없음'} · 기관 ${orgs.join(', ')||'없음'}${exclude.length?` · 제외 ${exclude.join(', ')}`:''}. 이 조건에 맞는 새 공고가 올라오면 메일로 보내드립니다.`;
+  if(form.hidden){$('#exInput').value=exclude.join(', ');$('#kwInput').value=keywords.join(', ');$('#orgInput').value=orgs.join(', ');}
   $('#interestNote').textContent=store.interest?'이 기기에서 바꾼 설정입니다.':'기본 설정입니다. 바꾸면 이 기기에만 저장됩니다.';
 }
 function groupKey(r,sort,today){
+  if(sort==='fit')return '~f-'+(fitOf(r)?.level||'none');
   if(sort==='deadline'){
     if(r.s==='신청중'&&isDate(r.ae)&&r.ae>=today)return r.ae;
     if(r.s==='신청예정')return '~upcoming';
@@ -191,7 +209,7 @@ function groupKey(r,sort,today){
   if(sort==='track')return '~t-'+(trackOf(r)||'fav');
   return isDate(r.d)?r.d:'~none';
 }
-const SPECIAL={'~upcoming':'신청 시작 전','~closed':'마감되었거나 기간 미표기','~base':'기준 수집 때 있던 공고','~none':'등록일 미표기','~t-review':'검토 중','~t-applied':'지원함','~t-fav':'즐겨찾기만','~t-skip':'제외'};
+const SPECIAL={'~f-high':'적합도 높음','~f-mid':'적합도 보통','~f-low':'적합도 낮음','~f-none':'지금 신청할 수 없는 공고','~upcoming':'신청 시작 전','~closed':'마감되었거나 기간 미표기','~base':'기준 수집 때 있던 공고','~none':'등록일 미표기','~t-review':'검토 중','~t-applied':'지원함','~t-fav':'즐겨찾기만','~t-skip':'제외'};
 function groupHead(key,sort,count,today){
   const h=el('div','ghead'),t=el('h2');let wd='',dd='';
   if(key.startsWith('~'))t.textContent=SPECIAL[key];
@@ -210,7 +228,12 @@ function groupHead(key,sort,count,today){
 function sortRows(rows,sort){
   const dl=r=>{const d=dday(r.ae);return d!==null&&d>=0&&r.s==='신청중'?d:1e9;};
   const byReg=(a,b)=>(b.d||'').localeCompare(a.d||'')||b.i.localeCompare(a.i);
-  if(sort==='deadline'){
+  if(sort==='fit'){
+    // 점수·마감일은 미리 한 번만 계산한다(전체 공고가 2만 건이 넘어 비교할 때마다 계산하면 멈춘다).
+    const m=new Map(rows.map(r=>{const f=fitOf(r);return [r.i,f?[f.score,dl(r)]:[-1,1e9]];}));
+    rows.sort((a,b)=>m.get(b.i)[0]-m.get(a.i)[0]||m.get(a.i)[1]-m.get(b.i)[1]||byReg(a,b));
+  }
+  else if(sort==='deadline'){
     const rank=r=>dl(r)<1e9?dl(r):r.s==='신청예정'?1e8:1e9,m=new Map(rows.map(r=>[r.i,rank(r)]));
     rows.sort((a,b)=>m.get(a.i)-m.get(b.i)||(m.get(a.i)===1e8?(a.as||'').localeCompare(b.as||''):0)||byReg(a,b));
   }else if(sort==='found')rows.sort((a,b)=>(b.f||'').localeCompare(a.f||'')||byReg(a,b));
@@ -223,7 +246,7 @@ function render(){
   if(!meta)return;
   const applying=open.filter(r=>r.s==='신청중');
   const visible=open.filter(r=>!isSkipped(r));
-  const counts={openCount:visible.length,interestCount:visible.filter(interestHit).length,newCount:visible.filter(isNew).length,
+  const counts={openCount:visible.length,pickCount:visible.filter(isPick).length,interestCount:visible.filter(interestHit).length,newCount:visible.filter(isNew).length,
     mineCount:mineRows().length,allCount:meta.open+Object.values(meta.archive||{}).reduce((a,b)=>a+b,0)};
   for(const [id,v] of Object.entries(counts))$('#'+id).textContent=v?fmt(v):'';
   renderSync();renderStrip(applying);renderInterestBar();
@@ -235,7 +258,7 @@ function render(){
     for(const o of $('#'+id).options)if(o.value)o.textContent=`${o.value} (${fmt(c[o.value]||0)})`;
   }
   {const rest=base.filter(r=>match(r,f,'rg'));for(const o of $('#region').options)if(o.value)o.textContent=`${o.value} (${fmt(rest.filter(r=>regionHit(r,o.value)).length)})`;}
-  const active=[f.org,f.from||f.to,f.g,f.s,f.p,f.rg,$('#showSkipped').checked].filter(Boolean).length;
+  const active=[f.org,f.from||f.to,f.g,f.s,f.p,f.rg,f.fit,$('#showSkipped').checked].filter(Boolean).length;
   $('#filterCount').textContent=active?` ${active}`:'';$('#filterToggle').classList.toggle('on',active>0);
 
   const rows=sortRows(base.filter(r=>match(r,f)),sort);lastRows=rows;
@@ -252,6 +275,7 @@ function render(){
     list.replaceChildren(view==='new'?empty(`최근 ${meta.newDays}일 동안 새로 발견한 공고가 없습니다`,'수집기가 새 공고를 찾으면 여기에 먼저 보입니다.')
       :view==='mine'&&!counts.mineCount?empty('아직 담아 둔 공고가 없습니다','공고 오른쪽 별을 누르거나 메모 버튼으로 검토 상태를 정하면 여기에 모입니다.')
       :view==='interest'&&!interest().keywords.length&&!interest().orgs.length?empty('관심 키워드와 기관이 비어 있습니다','위의 관심 설정 바꾸기에서 단어나 기관명을 넣으세요.')
+      :view==='pick'&&!base.length?empty('지금은 적합도가 높은 공고가 없습니다','진행 중 탭에서 적합도 보통인 공고도 살펴보세요.')
       :empty('조건에 맞는 공고가 없습니다','필터를 줄이거나 다른 검색어를 넣어 보세요.'));
   }else{
     const today=kstToday(),gc=new Map();
@@ -295,7 +319,9 @@ function card(r,sort){
   const facts=el('dl','facts');
   facts.append(fact('신청',range(r.as,r.ae)),fact('지원',range(r.ss,r.se)),fact('지역',r.r||'미표기'),fact('대상',r.g||'미표기'),fact('진행',r.p||'미표기'));
   if(r.f&&sort!=='found')facts.append(fact('발견',when(r.f)));
-  main.append(meta,a,facts);
+  const f=fitOf(r);main.append(meta,a);
+  if(f&&f.level!=='low'){const p=el('p','fit '+f.level);p.append(el('b','',`${f.ai?'AI 판정 ':''}적합도 ${f.score}`),el('span','',FIT_NAME[f.level]),el('span','why',f.reasons.join(' · ')));main.append(p);}
+  main.append(facts);
   if(tr?.m&&editing!==r.i)main.append(el('p','memo',tr.m));
   if(editing===r.i)main.append(editor(r));
   const act=el('div','acts');
@@ -330,7 +356,8 @@ function editor(r){
 // ── 내보내기: 지금 보이는 조건의 공고 전체
 function exportRows(){
   const today=kstToday();
-  return lastRows.map(r=>{const d=dday(r.ae);return {
+  return lastRows.map(r=>{const d=dday(r.ae);const f=fitOf(r);return {
+    '적합도':f?f.score:'','적합도 이유':f?f.reasons.join(' / '):'',
     '분야':CAT[r.c]||'기타','기관':r.o||'','공고명':r.t||'','신청 시작':r.as||'','신청 마감':r.ae||'',
     '남은 날':r.s==='신청중'&&d!==null&&d>=0?(d===0?'오늘':`D-${d}`):(r.s||''),
     '지원기간':r.ss||r.se?`${r.ss||''} ~ ${r.se||''}`:'','지역':r.r||'','대상':r.g||'','진행단계':r.p||'',
@@ -369,19 +396,32 @@ function selectView(v){
 }
 $('#views').onclick=e=>{const b=e.target.closest('button');if(b)selectView(b.dataset.view);};
 $('#categories').onclick=e=>{const b=e.target.closest('button');if(!b)return;category=b.dataset.c;shown=PAGE;for(const x of $('#categories').children){x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(x===b));}render();};
-$('#strip').onclick=e=>{const b=e.target.closest('.day');if(!b||b.disabled)return;dueDate=dueDate===b.dataset.date?'':b.dataset.date;shown=PAGE;if(dueDate&&!['open','interest'].includes(view))selectView('open');else render();};
+$('#strip').onclick=e=>{const b=e.target.closest('.day');if(!b||b.disabled)return;dueDate=dueDate===b.dataset.date?'':b.dataset.date;shown=PAGE;if(dueDate&&!['open','interest','pick'].includes(view))selectView('open');else render();};
 $('#dateChip').onclick=()=>{dueDate='';shown=PAGE;render();};
 let typing;
 for(const id of ['qTitle','qOrg'])$('#'+id).addEventListener('input',()=>{clearTimeout(typing);typing=setTimeout(()=>{shown=PAGE;render();},200);});
-for(const id of ['from','to','target','status','progress','region','sort','showSkipped'])$('#'+id).addEventListener('change',()=>{shown=PAGE;render();});
+for(const id of ['from','to','target','status','progress','region','fit','sort','showSkipped'])$('#'+id).addEventListener('change',()=>{shown=PAGE;render();});
 $('#filterToggle').onclick=()=>{const o=$('#filters').classList.toggle('open');$('#filterToggle').setAttribute('aria-expanded',String(o));};
-$('#resetFilters').onclick=()=>{for(const id of ['qTitle','qOrg','from','to','target','status','progress','region'])$('#'+id).value='';$('#showSkipped').checked=false;dueDate='';shown=PAGE;render();};
+$('#resetFilters').onclick=()=>{for(const id of ['qTitle','qOrg','from','to','target','status','progress','region','fit'])$('#'+id).value='';$('#showSkipped').checked=false;dueDate='';shown=PAGE;render();};
 $('#more').onclick=()=>{shown+=PAGE;render();};
 $('#markAll').onclick=()=>{for(const r of open.filter(isNew))store.read[r.i]=1;save();render();toast('새로 발견한 공고를 모두 읽음으로 표시했습니다.');};
 // 관심 설정
 $('#interestEdit').onclick=()=>{const f=$('#interestForm');f.hidden=!f.hidden;$('#interestEdit').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden){renderInterestBar();$('#kwInput').focus();}};
-$('#interestForm').onsubmit=e=>{e.preventDefault();store.interest={keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value)};save();$('#interestForm').hidden=true;render();toast('관심 설정을 저장했습니다.');};
+$('#interestForm').onsubmit=e=>{e.preventDefault();store.interest={keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)};save();$('#interestForm').hidden=true;render();toast('관심 설정을 저장했습니다.');};
 $('#interestReset').onclick=()=>{store.interest=null;save();$('#interestForm').hidden=true;render();toast('기본 관심 설정으로 되돌렸습니다.');};
+// 메일 알림 신청 (구글 Apps Script로 보냄. 주소는 config.json의 notify.endpoint)
+$('#mailBtn').onclick=()=>{const f=$('#mailForm');f.hidden=!f.hidden;$('#mailBtn').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('#mailTo').focus();};
+$('#mailForm').onsubmit=async e=>{
+  e.preventDefault();
+  const {keywords,orgs,exclude}=interest(),b=$('#mailSend'),note=$('#mailNote');
+  const body={email:$('#mailTo').value.trim(),keywords,orgs,exclude,fit:$('#mailFit').checked,consent:$('#mailOk').checked};
+  b.disabled=true;note.textContent='신청하는 중';
+  try{
+    const r=window.MOA_DEMO?await window.MOA_DEMO.subscribe(body):await (await fetch(endpoint,{method:'POST',body:JSON.stringify(body)})).json();
+    note.textContent=r.message||'';if(r.ok)$('#mailOk').checked=false;
+  }catch{note.textContent='신청하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';}
+  b.disabled=false;
+};
 // 내보내기 메뉴
 $('#exportBtn').onclick=e=>{e.stopPropagation();const m=$('#exportMenu');m.hidden=!m.hidden;$('#exportBtn').setAttribute('aria-expanded',String(!m.hidden));
   if(!m.hidden)$('#exportInfo').textContent=`지금 목록 ${fmt(lastRows.length)}건 (더 보기로 펼치지 않은 것 포함)`;};

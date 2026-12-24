@@ -271,3 +271,20 @@ footer ol{padding-left:18px;margin:8px 0}
   .list-head{row-gap:6px}
   .list-head h1{order:1}.list-head .count{order:2}.head-actions{order:3}.sortlabel{order:4}#dateChip{order:5}
 }
+
+/* ── KESS 적합도·메일 알림 */
+.fit{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;margin:0 0 6px;font-size:12.5px;color:var(--sub)}
+.fit b{color:var(--ink);font-weight:600}
+.fit.high b,.fit.high b+span{color:var(--ok);font-weight:700}
+.interest-btns{display:flex;gap:6px;flex:none;align-self:flex-start}
+.tag.off{text-decoration:line-through;opacity:.7}
+.mail-what{margin:0;font-size:13px;color:var(--sub);grid-column:1/-1}
+#mailForm .check{grid-column:1/-1}
+@media (max-width:640px){
+  .tabs{overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:1 0 auto;padding:0 6px}
+  .top-inner{padding-top:8px}
+  .sync{order:1}
+  .tabs{order:2}
+}
