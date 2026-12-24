@@ -13,10 +13,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225a">
-<script src="fit.js?v=20261225a" defer></script>
-<script src="mail.js?v=20261225a" defer></script>
-<script src="app.js?v=20261225a" defer></script>
+<link rel="stylesheet" href="style.css?v=20261225b">
+<script src="fit.js?v=20261225b" defer></script>
+<script src="mail.js?v=20261225b" defer></script>
+<script src="app.js?v=20261225b" defer></script>
 </head>
 <body>
 <header class="top">
@@ -94,11 +94,13 @@
         <div class="interest-foot"><small id="interestNote"></small><button type="button" id="interestReset" class="ghost small">기본값으로</button><button type="submit" class="primary small">저장</button></div>
       </form>
       <form id="mailForm" class="interest-form" hidden>
-        <p id="mailWhat" class="mail-what"></p>
+        <p class="mail-what">여기에 적은 조건에 맞는 새 공고가 있을 때만 한 통으로 모아 보냅니다. 새 공고 확인은 하루 최대 2번입니다.</p>
+        <label class="field"><span>키워드 (공고명에서 찾음)</span><input id="mailKw" type="text" placeholder="예: 전기안전, 열화상"></label>
+        <label class="field"><span>기관 (선택)</span><input id="mailOrg" type="text" placeholder="예: 한국전력공사"></label>
         <label class="field"><span>받을 메일</span><input id="mailTo" type="email" required autocomplete="email" placeholder="예: hong@kess.kr"></label>
-        <label class="check"><input id="mailFit" type="checkbox" checked> KESS 적합도가 높은 공고는 키워드가 없어도 받기</label>
+        <label class="check"><input id="mailFit" type="checkbox"> KESS 적합도가 높은 공고는 키워드가 없어도 받기</label>
         <label class="check"><input id="mailOk" type="checkbox" required> 메일 주소와 위 조건을 알림 발송용으로 저장하는 데 동의합니다. 메일의 '알림 끄기'를 누르면 삭제됩니다.</label>
-        <div class="interest-foot"><small id="mailNote">확인 메일의 [알림 켜기]를 눌러야 시작됩니다.</small><button type="submit" class="primary small" id="mailSend">알림 신청</button></div>
+        <div class="interest-foot"><small id="mailEx"></small><small id="mailNote">확인 메일의 [알림 켜기]를 눌러야 시작됩니다.</small><button type="submit" class="primary small" id="mailSend">알림 신청</button></div>
       </form>
     </section>
     <div id="cards" class="agenda" aria-live="polite"></div>

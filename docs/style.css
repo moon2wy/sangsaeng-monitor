@@ -280,6 +280,8 @@ footer ol{padding-left:18px;margin:8px 0}
 .tag.off{text-decoration:line-through;opacity:.7}
 .mail-what{margin:0;font-size:13px;color:var(--sub);grid-column:1/-1}
 #mailForm .check{grid-column:1/-1}
+#mailForm .interest-foot{flex-wrap:wrap}
+#mailEx{flex-basis:100%}
 @media (max-width:640px){
   .tabs{overflow-x:auto;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}

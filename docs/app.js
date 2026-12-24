@@ -194,7 +194,7 @@ function renderInterestBar(){
     el('span','lbl','키워드'),...(keywords.length?keywords.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     el('span','lbl','기관'),...(orgs.length?orgs.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     ...(exclude.length?[el('span','lbl','제외'),...exclude.map(k=>el('span','tag off',k))]:[]));
-  $('#mailWhat').textContent=`키워드 ${keywords.join(', ')||'없음'} · 기관 ${orgs.join(', ')||'없음'}${exclude.length?` · 제외 ${exclude.join(', ')}`:''}. 이 조건에 맞는 새 공고가 올라오면 메일로 보내드립니다.`;
+  $('#mailEx').textContent=exclude.length?`제외 단어(${exclude.join(', ')})가 있는 공고는 보내지 않습니다.`:'';
   if(form.hidden){$('#exInput').value=exclude.join(', ');$('#kwInput').value=keywords.join(', ');$('#orgInput').value=orgs.join(', ');}
   $('#interestNote').textContent=store.interest?'이 기기에서 바꾼 설정입니다.':'기본 설정입니다. 바꾸면 이 기기에만 저장됩니다.';
 }
@@ -410,10 +410,11 @@ $('#interestEdit').onclick=()=>{const f=$('#interestForm');f.hidden=!f.hidden;$(
 $('#interestForm').onsubmit=e=>{e.preventDefault();store.interest={keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)};save();$('#interestForm').hidden=true;render();toast('관심 설정을 저장했습니다.');};
 $('#interestReset').onclick=()=>{store.interest=null;save();$('#interestForm').hidden=true;render();toast('기본 관심 설정으로 되돌렸습니다.');};
 // 메일 알림 신청 (구글 Apps Script로 보냄. 주소는 config.json의 notify.endpoint)
-$('#mailBtn').onclick=()=>{const f=$('#mailForm');f.hidden=!f.hidden;$('#mailBtn').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('#mailTo').focus();};
+$('#mailBtn').onclick=()=>{const f=$('#mailForm');f.hidden=!f.hidden;$('#mailBtn').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('#mailKw').focus();};
 $('#mailForm').onsubmit=async e=>{
   e.preventDefault();
-  const {keywords,orgs,exclude}=interest(),b=$('#mailSend'),note=$('#mailNote');
+  const keywords=splitList($('#mailKw').value),orgs=splitList($('#mailOrg').value),{exclude}=interest(),b=$('#mailSend'),note=$('#mailNote');
+  if(!keywords.length&&!orgs.length&&!$('#mailFit').checked){note.textContent='키워드나 기관을 하나 이상 적어 주세요.';return;}
   const body={email:$('#mailTo').value.trim(),keywords,orgs,exclude,fit:$('#mailFit').checked,consent:$('#mailOk').checked};
   b.disabled=true;note.textContent='신청하는 중';
   try{

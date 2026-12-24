@@ -5,7 +5,7 @@
     "exclude": ["식품", "HACCP", "해상", "해양", "교통안전", "철도안전", "수소안전"]
   },
   "notify": {
-    "endpoint": ""
+    "endpoint": "https://script.google.com/macros/s/AKfycbzTFoY66kMD2O5TwjgiTBsMJ0KyVliUETZh7tsud6jC_ovUrBrIJpv2frcwp-NoRTrpGg/exec"
   },
   "fit": {
     "high": 60,
