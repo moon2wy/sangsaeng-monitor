@@ -1,5 +1,9 @@
 'use strict';
-// 심사용 버전: 가상 공고만 쓰고 인터넷에 연결하지 않는다. 날짜는 여는 날을 기준으로 만든다.
+// 심사용 버전: 인터넷 없이 여는 한 파일. 두 가지로 만든다(tools/build.mjs).
+//  실제 공고: 만든 시점의 수집 데이터를 담고, 화면 날짜도 그 수집일로 고정한다. 나중에 열어도 마감일이 어긋나지 않는다.
+//  가상 공고: 여는 날을 기준으로 날짜를 만든다.
+const REAL=window.MOA_REAL||null;
+if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.Date=class extends Real{constructor(...a){if(a.length)super(...a);else super(fixed);}static now(){return fixed;}};}
 (()=>{
   const D=86400000,now=Date.now();
   const day=n=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now+n*D));
@@ -49,13 +53,16 @@
   let id=0,step=0;
   const make=([t,c,o,r,g,reg,due,found],s='신청중')=>{const x={i:`9000:${++id}`,t:'(가상) '+t,c,o,r,g,as:day(-reg),ae:day(due),ss:day(due+7),se:day(due+187),s,p:s==='신청중'?'모집중':'종료',d:day(-reg)};if(found!==undefined)x.f=new Date(now-found*D).toISOString();return x;};
   const cfg=JSON.parse(JSON.stringify(window.MOA_CONFIG));
-  cfg.interest.orgs=['가상전력공사','가상발전','가상에너지공단'];cfg.fit.orgs.words=['가상전력공사','가상발전','가상에너지공단'];cfg.notify.endpoint='demo';
-  const open=OPEN.map(x=>make(x));
+  if(!REAL)cfg.interest.orgs=['가상전력공사','가상발전','가상에너지공단'];if(!REAL)cfg.fit.orgs.words=['가상전력공사','가상발전','가상에너지공단'];cfg.notify.endpoint='demo';
+  // 실제 공고 버전은 마지막 수집에서 새로 발견한 공고를 빼 두었다가 [새 공고 수집해 보기]를 누르면 보여준다.
+  const ok=REAL?REAL.meta.runs.filter(r=>r.status==='success'):[],cut=REAL?ok[0].started:'';
+  const held=REAL?REAL.open.filter(r=>r.f&&r.f>=cut):[];
+  const open=REAL?REAL.open.filter(r=>!(r.f&&r.f>=cut)):OPEN.map(x=>make(x));
   // 지난 공고: 같은 제목을 과거 날짜로 돌려 검색을 시험할 수 있게 한다.
-  const archive={};
-  for(let y=1;y<=4;y++)for(const x of OPEN){const r=make([x[0],x[1],x[2],x[3],x[4],y*365+x[5],x[6]-y*365],'신청완료');(archive[r.d.slice(0,4)]||=[]).push(r);}
-  const runs=[{started:new Date(now-5*3600000).toISOString(),status:'success',message:'신규 2건 (가상 기록)',count:0},{started:new Date(now-17*3600000).toISOString(),status:'success',message:'신규 1건 (가상 기록)',count:0}];
-  let last=new Date(now-5*3600000).toISOString(),sub=null;
+  const archive=REAL?REAL.archive:{};
+  if(!REAL)  for(let y=1;y<=4;y++)for(const x of OPEN){const r=make([x[0],x[1],x[2],x[3],x[4],y*365+x[5],x[6]-y*365],'신청완료');(archive[r.d.slice(0,4)]||=[]).push(r);}
+  const runs=REAL?REAL.meta.runs.slice(REAL.meta.runs.indexOf(ok[0])+1):[{started:new Date(now-5*3600000).toISOString(),status:'success',message:'신규 2건 (가상 기록)',count:0},{started:new Date(now-17*3600000).toISOString(),status:'success',message:'신규 1건 (가상 기록)',count:0}];
+  let last=REAL?ok[1].finished:new Date(now-5*3600000).toISOString(),sub=null;
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   function showMail(rows,first){
     const m=MoaMail.build(rows,sub,{siteUrl:'#',stopUrl:'#',today:day(0),first});
@@ -69,7 +76,7 @@
       if(path==='config.json')return cfg;
       if(path==='data/open.json')return [...open];
       if(path==='data/meta.json'){const a=Object.fromEntries(Object.entries(archive).map(([y,v])=>[y,v.length]));
-        return {baselineAt:new Date(now-30*D).toISOString(),lastAttempt:last,lastSuccess:last,lastAdded:0,newDays:14,open:open.length,archive:a,sourceTotal:open.length+Object.values(a).reduce((p,q)=>p+q,0),runs:[...runs]};}
+        return {baselineAt:REAL?REAL.meta.baselineAt:new Date(now-30*D).toISOString(),lastAttempt:last,lastSuccess:last,lastAdded:0,newDays:14,open:open.length,archive:a,sourceTotal:open.length+Object.values(a).reduce((p,q)=>p+q,0),runs:[...runs]};}
       const y=path.match(/archive-(\d{4})/);return y?archive[y[1]]||[]:Promise.reject(Error(path));
     },
     async subscribe(b){
@@ -82,10 +89,10 @@
   addEventListener('DOMContentLoaded',()=>{
     document.querySelector('#demoRun').onclick=async e=>{
       const b=e.target,say=t=>{document.querySelector('#demoMsg').textContent=t;};b.disabled=true;
-      if(!step){say('수집 중에 목록이 바뀌어 중단했습니다. 부분 결과는 저장하지 않고 자동으로 다시 시도합니다. (실제는 10분 뒤)');await wait(2600);}
-      const add=step<1?LATER.map(x=>make([...x,0])):[];step++;
-      for(const r of add)r.f=new Date().toISOString();
-      open.push(...add);last=new Date().toISOString();runs.unshift({started:last,status:'success',message:`신규 ${add.length}건 (가상 기록)`,count:0});
+      if(!step){say('(재현) 수집 중에 목록이 바뀌어 중단했습니다. 부분 결과는 저장하지 않고 자동으로 다시 시도합니다. (실제는 10분 뒤)');await wait(2600);}
+      const add=step?[]:REAL?held:LATER.map(x=>make([...x,0]));step++;
+      if(!REAL)for(const r of add)r.f=new Date().toISOString();
+      open.push(...add);last=REAL?REAL.meta.lastSuccess:new Date().toISOString();runs.unshift({started:last,status:'success',message:`신규 ${add.length}건${REAL?'':' (가상 기록)'}`,count:0});
       await load();
       const hit=sub?add.filter(wants):[];
       say(add.length?`재시도 성공. 새 공고 ${add.length}건을 찾았습니다.${sub?` 이 중 조건에 맞는 ${hit.length}건만 메일로 보냅니다.`:' 관심 탭에서 메일 알림을 신청하면 알림 메일도 볼 수 있습니다.'}`:'새 공고가 없어 메일을 보내지 않습니다. 처음부터 다시 보려면 새로고침하세요.');
@@ -94,6 +101,12 @@
       b.disabled=false;
     };
     document.querySelector('#demoClose').onclick=()=>document.querySelector('#demoMail').close();
+    if(REAL){
+      const [,m,d]=kstDateOf(REAL.meta.lastSuccess).split('-');
+      document.querySelector('#demoInfo').textContent=`${+m}월 ${+d}일에 수집한 실제 공고를 그날 기준으로 보여줍니다. 인터넷 없이 열립니다.`;
+      document.addEventListener('click',e=>{if(e.target.closest('a[href="#"]'))e.preventDefault();});
+      return;
+    }
     // 가상 공고라 원문이 없다. 메일 미리보기 속 링크도 마찬가지.
     document.addEventListener('click',e=>{const a=e.target.closest('a[href]');if(a&&!a.download){e.preventDefault();toast('심사용 버전의 가상 공고라 원문이 없습니다. 실제 버전에서는 상생누리 원문이 열립니다.');}},true);
   });

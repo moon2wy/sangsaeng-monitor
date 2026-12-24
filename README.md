@@ -20,7 +20,7 @@ GitHub Pages (docs/)  ─ 폰·PC 브라우저에서 열람
 | `docs/` | 웹페이지. `docs/data/`는 수집기가 자동으로 갱신하므로 손으로 고치지 않습니다 |
 | `docs/fit.js`, `docs/mail.js` | KESS 적합도 계산, 키워드 판정과 메일 문구 (웹·수집기·메일 발송이 함께 사용) |
 | `apps-script/` | 메일 알림. 설치는 `apps-script/설치안내.md` |
-| `demo/`, `tools/build.mjs` | 심사용 한 파일 버전과 `Code.gs` 만들기 |
+| `demo/`, `tools/build.mjs` | 심사용 한 파일 버전(실제 공고/가상 공고)과 `Code.gs` 만들기 |
 | `local-data/` | PC에만 있는 SQLite DB (GitHub에 올라가지 않음) |
 | `start.cmd` | Windows에서 두 번 클릭해 수집기 실행 |
 
