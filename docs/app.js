@@ -194,7 +194,7 @@ function renderInterestBar(){
     el('span','lbl','키워드'),...(keywords.length?keywords.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     el('span','lbl','기관'),...(orgs.length?orgs.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     ...(exclude.length?[el('span','lbl','제외'),...exclude.map(k=>el('span','tag off',k))]:[]));
-  $('#mailEx').textContent=exclude.length?`제외 단어(${exclude.join(', ')})가 있는 공고는 보내지 않습니다.`:'';
+  if($('#mailForm').hidden)$('#mailEx').value=exclude.join(', ');   // 처음 값은 관심 설정의 제외 단어, 메일용으로 따로 고칠 수 있다
   if(form.hidden){$('#exInput').value=exclude.join(', ');$('#kwInput').value=keywords.join(', ');$('#orgInput').value=orgs.join(', ');}
   $('#interestNote').textContent=store.interest?'이 기기에서 바꾼 설정입니다.':'기본 설정입니다. 바꾸면 이 기기에만 저장됩니다.';
 }
@@ -413,7 +413,7 @@ $('#interestReset').onclick=()=>{store.interest=null;save();$('#interestForm').h
 $('#mailBtn').onclick=()=>{const f=$('#mailForm');f.hidden=!f.hidden;$('#mailBtn').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('#mailKw').focus();};
 $('#mailForm').onsubmit=async e=>{
   e.preventDefault();
-  const keywords=splitList($('#mailKw').value),orgs=splitList($('#mailOrg').value),{exclude}=interest(),b=$('#mailSend'),note=$('#mailNote');
+  const keywords=splitList($('#mailKw').value),orgs=splitList($('#mailOrg').value),exclude=splitList($('#mailEx').value),b=$('#mailSend'),note=$('#mailNote');
   if(!keywords.length&&!orgs.length&&!$('#mailFit').checked){note.textContent='키워드나 기관을 하나 이상 적어 주세요.';return;}
   const body={email:$('#mailTo').value.trim(),keywords,orgs,exclude,fit:$('#mailFit').checked,consent:$('#mailOk').checked};
   b.disabled=true;note.textContent='신청하는 중';
