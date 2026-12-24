@@ -279,7 +279,11 @@ footer ol{padding-left:18px;margin:8px 0}
 .interest-btns{display:flex;gap:6px;flex:none;align-self:flex-start}
 .tag.off{text-decoration:line-through;opacity:.7}
 .mail-what{margin:0;font-size:13px;color:var(--sub);grid-column:1/-1}
-#mailForm .check{grid-column:1/-1}
+.mail-box{grid-column:1/-1;border:0;border-top:1px solid var(--rule-soft);margin:4px 0 0;padding:14px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mail-box legend{float:left;grid-column:1/-1;padding:0;font-size:14px;font-weight:600}
+.mail-box .check{grid-column:1/-1}
+.interest-foot button{white-space:nowrap;flex:none}
+@media (max-width:640px){.mail-box{grid-template-columns:1fr}}
 @media (max-width:640px){
   .tabs{overflow-x:auto;scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}

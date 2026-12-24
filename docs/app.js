@@ -20,8 +20,8 @@ let defaults={keywords:[],orgs:[],exclude:[]},fitCfg=null,endpoint='',editing=nu
 
 // ── 기기별 저장 (읽음·즐겨찾기·검토 상태·관심 설정). 저장소가 막혀 있어도 화면은 동작한다.
 const KEY='sangsaeng-moa:v1';
-let store={read:{},fav:{},track:{},interest:null};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')store={read:s.read||{},fav:s.fav||{},track:s.track||{},interest:s.interest||null};}catch{}
+let store={read:{},fav:{},track:{},interest:null,mail:''};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')store={read:s.read||{},fav:s.fav||{},track:s.track||{},interest:s.interest||null,mail:s.mail||''};}catch{}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(store));}catch{toast('이 브라우저에서는 저장할 수 없어 새로고침하면 사라집니다.');}}
 const interest=()=>store.interest?{exclude:defaults.exclude,...store.interest}:defaults;
 
@@ -189,12 +189,11 @@ function renderInterestBar(){
   const bar=$('#interestBar');bar.hidden=view!=='interest';
   if(view!=='interest')return;
   const {keywords,orgs,exclude}=interest(),form=$('#interestForm');
-  $('#mailBtn').hidden=!endpoint;
+  $('#mailBox').hidden=!endpoint;
   $('#interestSummary').replaceChildren(
     el('span','lbl','키워드'),...(keywords.length?keywords.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     el('span','lbl','기관'),...(orgs.length?orgs.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     ...(exclude.length?[el('span','lbl','제외'),...exclude.map(k=>el('span','tag off',k))]:[]));
-  if($('#mailForm').hidden)$('#mailEx').value=exclude.join(', ');   // 처음 값은 관심 설정의 제외 단어, 메일용으로 따로 고칠 수 있다
   if(form.hidden){$('#exInput').value=exclude.join(', ');$('#kwInput').value=keywords.join(', ');$('#orgInput').value=orgs.join(', ');}
   $('#interestNote').textContent=store.interest?'이 기기에서 바꾼 설정입니다.':'기본 설정입니다. 바꾸면 이 기기에만 저장됩니다.';
 }
@@ -406,20 +405,27 @@ $('#resetFilters').onclick=()=>{for(const id of ['qTitle','qOrg','from','to','ta
 $('#more').onclick=()=>{shown+=PAGE;render();};
 $('#markAll').onclick=()=>{for(const r of open.filter(isNew))store.read[r.i]=1;save();render();toast('새로 발견한 공고를 모두 읽음으로 표시했습니다.');};
 // 관심 설정
-$('#interestEdit').onclick=()=>{const f=$('#interestForm');f.hidden=!f.hidden;$('#interestEdit').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden){renderInterestBar();$('#kwInput').focus();}};
-$('#interestForm').onsubmit=e=>{e.preventDefault();store.interest={keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)};save();$('#interestForm').hidden=true;render();toast('관심 설정을 저장했습니다.');};
+$('#interestEdit').onclick=()=>{const f=$('#interestForm');f.hidden=!f.hidden;$('#interestEdit').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden){f.hidden=true;renderInterestBar();f.hidden=false;$('#mailTo').value=store.mail;guessMail();$('#kwInput').focus();}};
+$('#interestForm').onsubmit=e=>{e.preventDefault();store.interest={keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)};save();$('#interestForm').hidden=true;render();toast(store.mail?'저장했습니다. 메일 조건도 바꾸려면 메일 알림을 다시 신청하세요.':'관심 설정을 저장했습니다.');};
 $('#interestReset').onclick=()=>{store.interest=null;save();$('#interestForm').hidden=true;render();toast('기본 관심 설정으로 되돌렸습니다.');};
-// 메일 알림 신청 (구글 Apps Script로 보냄. 주소는 config.json의 notify.endpoint)
-$('#mailBtn').onclick=()=>{const f=$('#mailForm');f.hidden=!f.hidden;$('#mailBtn').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden)$('#mailKw').focus();};
-$('#mailForm').onsubmit=async e=>{
-  e.preventDefault();
-  const keywords=splitList($('#mailKw').value),orgs=splitList($('#mailOrg').value),exclude=splitList($('#mailEx').value),b=$('#mailSend'),note=$('#mailNote');
-  if(!keywords.length&&!orgs.length&&!$('#mailFit').checked){note.textContent='키워드나 기관을 하나 이상 적어 주세요.';return;}
-  const body={email:$('#mailTo').value.trim(),keywords,orgs,exclude,fit:$('#mailFit').checked,consent:$('#mailOk').checked};
+// 메일 알림: 관심 설정과 같은 조건을 쓴다 (구글 Apps Script로 보냄. 주소는 config.json의 notify.endpoint)
+const formInterest=()=>({keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)});
+function guessMail(){
+  const c={...formInterest(),fit:$('#mailFit').checked},high=fitCfg?.high??101;
+  const n=open.filter(r=>isRecent(r)&&MoaMail.wants({...r,s:'신청중',q:fitCfg?KessFit.of(r,fitCfg).score:undefined},c,high)).length;
+  $('#mailGuess').textContent=`최근 ${meta?.newDays||14}일 동안 이 조건에 맞는 새 공고는 ${fmt(n)}건이었습니다. 새 공고가 있을 때만 한 통으로 모아 하루 최대 2번 보냅니다.`;
+}
+for(const id of ['kwInput','orgInput','exInput','mailFit'])$('#'+id).addEventListener('input',guessMail);
+$('#mailSend').onclick=async()=>{
+  const c=formInterest(),to=$('#mailTo'),b=$('#mailSend'),note=$('#mailNote'),body={email:to.value.trim(),...c,fit:$('#mailFit').checked,consent:$('#mailOk').checked};
+  if(!c.keywords.length&&!c.orgs.length&&!body.fit){note.textContent='키워드나 기관을 하나 이상 적어 주세요.';return;}
+  if(!body.email||!to.checkValidity()){note.textContent='받을 메일 주소를 확인해 주세요.';to.focus();return;}
+  if(!body.consent){note.textContent='저장 동의에 체크해 주세요.';return;}
   b.disabled=true;note.textContent='신청하는 중';
   try{
     const r=window.MOA_DEMO?await window.MOA_DEMO.subscribe(body):await (await fetch(endpoint,{method:'POST',body:JSON.stringify(body)})).json();
-    note.textContent=r.message||'';if(r.ok)$('#mailOk').checked=false;
+    note.textContent=r.message||'';
+    if(r.ok){$('#mailOk').checked=false;store.interest=c;store.mail=body.email;save();render();}   // 신청한 조건을 관심 설정으로도 저장
   }catch{note.textContent='신청하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';}
   b.disabled=false;
 };
