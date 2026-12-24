@@ -2,7 +2,6 @@
 import {readFileSync,writeFileSync,readdirSync,unlinkSync,mkdirSync,existsSync} from 'node:fs';
 import {join} from 'node:path';
 import {meta} from './lib.mjs';
-import {aiResult} from './ai.mjs';
 import '../docs/fit.js';
 
 export const NEW_DAYS=14;
@@ -13,7 +12,7 @@ export function kstDate(d=new Date()){
 }
 
 // 짧은 키로 줄여서 전송량을 줄인다. 원문 URL은 화면에서 prgId:bizId로 만든다.
-export function compact(d,firstSeen,baseline){
+function compact(d,firstSeen,baseline){
   const r={i:d.id,t:d.title,c:d.categoryCode,o:d.organization,r:d.region,g:d.target,as:d.applyStart,ae:d.applyEnd,ss:d.supportStart,se:d.supportEnd,s:d.applyStatus,p:d.progress,d:d.registered};
   if(!baseline)r.f=firstSeen;
   return r;
@@ -25,11 +24,11 @@ export function isOpen(r,today,now){
   return !!r.f&&now-new Date(r.f)<NEW_DAYS*DAY;
 }
 
-// 진행 중 공고에 적합도를 붙인다. q=점수, y=이유, a=1이면 AI 판정
-function addFit(r,db,config){
+// 진행 중 공고에 적합도를 붙인다. q=점수, y=이유
+function addFit(r,config){
   if(!config?.fit)return r;
-  const ai=aiResult(db,r,config),f=ai||KessFit.score(r,config.fit);
-  r.q=f.score;if(f.reasons.length)r.y=f.reasons;if(ai)r.a=1;
+  const f=KessFit.score(r,config.fit);
+  r.q=f.score;if(f.reasons.length)r.y=f.reasons;
   return r;
 }
 
@@ -38,7 +37,7 @@ export function buildSite(db,now=new Date(),config=null){
   const rows=db.prepare('SELECT data,first_seen,baseline FROM notices WHERE active=1 ORDER BY id').all();
   for(const row of rows){
     const r=compact(JSON.parse(row.data),row.first_seen,row.baseline);
-    if(isOpen(r,today,now)){open.push(addFit(r,db,config));continue;}
+    if(isOpen(r,today,now)){open.push(addFit(r,config));continue;}
     const y=/^\d{4}/.test(r.d)?r.d.slice(0,4):'etc';
     (archive[y]||=[]).push(r);
   }

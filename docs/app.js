@@ -320,7 +320,7 @@ function card(r,sort){
   facts.append(fact('신청',range(r.as,r.ae)),fact('지원',range(r.ss,r.se)),fact('지역',r.r||'미표기'),fact('대상',r.g||'미표기'),fact('진행',r.p||'미표기'));
   if(r.f&&sort!=='found')facts.append(fact('발견',when(r.f)));
   const f=fitOf(r);main.append(meta,a);
-  if(f&&f.level!=='low'){const p=el('p','fit '+f.level);p.append(el('b','',`${f.ai?'AI 판정 ':''}적합도 ${f.score}`),el('span','',FIT_NAME[f.level]),el('span','why',f.reasons.join(' · ')));main.append(p);}
+  if(f&&f.level!=='low'){const p=el('p','fit '+f.level);p.append(el('b','',`적합도 ${f.score}`),el('span','',FIT_NAME[f.level]),el('span','why',f.reasons.join(' · ')));main.append(p);}
   main.append(facts);
   if(tr?.m&&editing!==r.i)main.append(el('p','memo',tr.m));
   if(editing===r.i)main.append(editor(r));

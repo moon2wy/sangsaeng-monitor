@@ -2,12 +2,12 @@
 // 사용: node collector/run.mjs           (계속 실행)
 //       node collector/run.mjs --once    (지금 수집할 차례면 1회 수집·업로드 후 종료)
 import net from 'node:net';
+import {readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {openDB,meta,setMeta} from './lib.mjs';
 import {collect,INTERVAL,retryAt,retryDue} from './collector.mjs';
-import {readConfig,judgeNew} from './ai.mjs';
 import {buildSite,writeSite} from './export.mjs';
 import {git,pull,publish} from './publish.mjs';
 
@@ -37,10 +37,7 @@ let db,busy=false,pending=false;
 const canPublish=process.platform==='win32'||process.env.SANGSAENG_PUBLISH==='1';
 
 async function upload(message){
-  const config=readConfig(root);
-  // AI 판정은 있으면 좋은 것. 키가 없거나 실패해도 기준표 점수로 계속한다.
-  try{const n=await judgeNew(db,config,{dataDir:dirname(dbPath),log});if(n)log(`AI 적합도 판정 ${n}건`);}
-  catch(e){log('AI 판정 건너뜀 (기준표 점수 사용):',short(e));}
+  const config=JSON.parse(readFileSync(resolve(root,'docs','config.json'),'utf8'));
   writeSite(dataDir,buildSite(db,new Date(),config));
   if(!canPublish){log('업로드 생략 (수집 PC가 아님)');return;}
   try{

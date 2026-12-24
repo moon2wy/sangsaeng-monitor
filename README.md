@@ -54,7 +54,6 @@ GitHub Pages (docs/)  ─ 폰·PC 브라우저에서 열람
 
 - 신청할 수 있는 공고마다 0~100점과 이유를 붙입니다. 공고명·기관·대상·지역만 보므로 **신청 자격은 원문에서 확인**해야 합니다.
 - 기준(단어, 점수, 제외 업종)은 `docs/config.json`의 `fit`에서 바꿉니다.
-- **AI 판정(선택)**: Google AI Studio에서 만든 Gemini API 키를 PC의 `local-data/gemini-key.txt`에 저장하면, 수집 뒤 AI가 새 공고를 판정해 기준표 점수를 대신합니다. 공개 공고 정보와 `fit.profile`의 회사 소개만 보내며, 실패하면 기준표 점수를 씁니다. 키 파일은 GitHub에 올라가지 않습니다.
 
 ## 웹페이지
 

@@ -8,11 +8,10 @@ import {fileURLToPath} from 'node:url';
 import {openDB,normalize,commitSnapshot,meta} from '../collector/lib.mjs';
 import {collect,retryDue,RETRY_MAX} from '../collector/collector.mjs';
 import {buildSite} from '../collector/export.mjs';
-import {readConfig,judgeNew} from '../collector/ai.mjs';
 import {buildGs,buildDemo} from '../tools/build.mjs';
 import '../docs/fit.js';
 import '../docs/mail.js';
-const root=join(dirname(fileURLToPath(import.meta.url)),'..'),config=readConfig(root);
+const root=join(dirname(fileURLToPath(import.meta.url)),'..'),config=JSON.parse(readFileSync(join(root,'docs/config.json'),'utf8'));
 const raw=(id,extra={})=>({prgId:'100',bizId:String(id),bizNm:'공고 '+id,bizAreaSecd:'3',membrCorpNm:'기관',bizArea:'전국',supoTrgtSecdNm:'전체 오픈',applyStepNm:'신청중',notiEdYmd:'2099-12-31',fstRegDt:'2026-12-01',...extra});
 function fixture(fn){return async()=>{const dir=mkdtempSync(join(tmpdir(),'up-'));const db=openDB(join(dir,'t.sqlite'));try{await fn(db);}finally{db.close();rmSync(dir,{recursive:true,force:true});}};}
 const fit=r=>KessFit.score({r:'전국',g:'전체 오픈',o:'',...r},config.fit);
@@ -53,15 +52,10 @@ test('재시도에 성공하면 예약이 지워진다',fixture(async db=>{
   await collect(db,{wait:async()=>{},fetchText:async p=>p==='/robots.txt'?'User-agent: *\nAllow: /':JSON.stringify({total:1,rows:[raw(1)]})});
   assert.equal(meta(db,'retryAt'),'');
 }));
-test('AI 판정: 저장·재사용, 엉뚱한 값은 버리고 키가 없으면 기준표 점수',fixture(async db=>{
-  commitSnapshot(db,[normalize(raw(1)),normalize(raw(2)),normalize(raw(3,{applyStepNm:'신청완료',notiEdYmd:'2020-01-01'}))],3);
-  assert.equal(await judgeNew(db,config,{key:''}),0);
-  assert.equal(buildSite(db,new Date(),config)['open.json'][0].a,undefined);
-  let asked=0;const ask=async l=>{asked+=l.length;return [{id:'100:1',score:88,reason:'진단 업무에 직접 도움'},{id:'100:2',score:900,reason:'x'},{id:'7:7',score:50,reason:'없는 공고'}];};
-  assert.equal(await judgeNew(db,config,{key:'k',ask,wait:async()=>{}}),1);assert.equal(asked,2);
-  const o=buildSite(db,new Date(),config)['open.json'];
-  assert.deepEqual([o[0].q,o[0].a,o[0].y],[88,1,['진단 업무에 직접 도움']]);assert.equal(o[1].a,undefined);
-  asked=0;await judgeNew(db,config,{key:'k',ask,wait:async()=>{}});assert.equal(asked,1);
+test('내보내기: 신청할 수 있는 공고에 점수와 이유를 붙인다',fixture(async db=>{
+  commitSnapshot(db,[normalize(raw(1,{bizNm:'전기안전 진단 지원'}))],1);
+  const r=buildSite(db,new Date(),config)['open.json'][0];
+  assert.equal(r.q,KessFit.score(r,config.fit).score);assert.ok(r.y.length>0);
 }));
 
 // ── Apps Script: 구글 서비스를 흉내 내어 등록 → 확인 → 새 공고 발송 → 해지까지

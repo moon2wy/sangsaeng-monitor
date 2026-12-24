@@ -23,11 +23,11 @@ globalThis.KessFit=(()=>{
     }
     const bad=find(title+' '+org,cfg.avoid?.words);if(bad){n+=cfg.avoid.weight;minus.push(`다른 업종(${bad})`);}
     n=Math.max(0,Math.min(100,Math.round(n)));
-    return {score:n,level:level(n,cfg),reasons:[...minus,...plus].slice(0,4),ai:false};
+    return {score:n,level:level(n,cfg),reasons:[...minus,...plus].slice(0,4)};
   }
-  // 수집기가 계산해 둔 값(q·y·a)이 있으면 그대로, 없으면 바로 계산한다.
+  // 수집기가 계산해 둔 값(q·y)이 있으면 그대로, 없으면 바로 계산한다.
   function of(r,cfg){
-    if(Number.isFinite(r.q))return {score:r.q,level:level(r.q,cfg),reasons:r.y||[],ai:!!r.a};
+    if(Number.isFinite(r.q))return {score:r.q,level:level(r.q,cfg),reasons:r.y||[]};
     return score(r,cfg);
   }
   return {score,of,level};
