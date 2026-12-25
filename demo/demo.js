@@ -104,7 +104,7 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
     if(REAL){
       const [,m,d]=kstDateOf(REAL.meta.lastSuccess).split('-');
       document.querySelector('#demoInfo').textContent=`${+m}월 ${+d}일에 수집한 실제 공고를 그날 기준으로 보여줍니다. 인터넷 없이 열립니다.`;
-      if(REAL.live){document.querySelector('#demoInfo').textContent=`이 PC에서 방금 수집한 결과입니다. 제출 이후 새 공고 ${REAL.meta.lastAdded}건은 [새로 발견] 탭에서 볼 수 있습니다.`;document.querySelector('#demoRun').hidden=true;}
+      if(REAL.live){document.querySelector('#demoInfo').textContent=`이 PC에서 ${+m}월 ${+d}일에 직접 수집한 공고입니다. 이번에 찾은 새 공고 ${REAL.meta.lastAdded}건은 [새로 발견] 탭에서 볼 수 있습니다.`;document.querySelector('#demoRun').hidden=true;}
       document.addEventListener('click',e=>{if(e.target.closest('a[href="#"]'))e.preventDefault();});
       return;
     }
