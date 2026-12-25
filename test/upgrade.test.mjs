@@ -99,3 +99,39 @@ test('올려 둔 Code.gs가 최신이고, 심사용 파일은 메일 서버 말�
   assert.equal(readFileSync(join(root,'apps-script/Code.gs'),'utf8').replace(/\r\n/g,'\n'),buildGs());
   const h=buildDemo();assert.match(h,/connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com;/);assert.doesNotMatch(h,/<(?:script|link|img)[^>]+(?:src|href)="https?:/);
 });
+
+const rowV=(id,ae='2026-12-31')=>({i:'1:'+id,t:'교육 '+id,s:'신청중',r:'전국',g:'전체 오픈',ae,as:'2026-12-01',f:'2026-12-24T00:00:00Z'});
+function makeV(){
+ const site={'config.json':config,'data/meta.json':{lastSuccess:'2026-12-25T00:00:00Z',baselineAt:'2026-11-01T00:00:00Z'},'data/open.json':[rowV(1),rowV(2)]};
+ const g=google(site);
+ g.ctx.Utilities.formatDate=(v,z,f)=>f==='H'?'9':'2026-12-28';
+ const b={email:'test@kess.kr',keywords:['교육'],consent:true,opt:{news:false,week:true,change:true,days:[7,3,1],watch:{'1:1':'review','1:2':'fav'},key:'a'.repeat(64)}};
+ g.ctx.setup();assert.ok(g.post(b).ok);g.ctx.confirmByToken(g.cells[1][0]);
+ return {g,site,b,rows:site['data/open.json']};
+}
+test('월요일 KST 9시 이전 제외, D-7·3·1 합산, 재실행 방지',()=>{
+ const {g}=makeV(),sub=g.ctx.rows_()[0];sub.opt.watch['1:3']='fav';
+ const list=[rowV(1,'2027-01-04'),rowV(2),rowV(3,'2026-12-29')];
+ let st={};for(const hour of [8,9,10]){
+  const p=g.ctx.plan_(sub,list,60,st,'2026-12-28',hour);st=p.state;
+  assert.equal(p.weekly,hour===9);assert.equal(p.sections[0]?.items.length||0,hour===9?3:0);
+ }
+});
+test('발송 실패 후 재시도, 요약 중복 방지, 변경 전후 표시와 원문 링크',()=>{
+ const {g,rows}=makeV();rows[0].ae='2027-01-05';rows[0].g='협력사 지원';rows[0].r='서울';
+ g.fail=true;g.ctx.notifyNew();g.fail=false;g.ctx.notifyNew();g.ctx.notifyNew();assert.equal(g.mails.length,2);
+ const m=g.mails[1];assert.match(m.subject,/주간 요약/);for(const v of ['전국 → 서울','전체 오픈 → 협력사 지원','2026-12-31 → 2027-01-05','D-3','검토 중','지난 7일','이번 주 마감','businessView'])assert.ok(m.body.includes(v),v)
+});
+test('동기화 인증·역순 쓰기 방지 및 신청완료·제외·빈 주간 요약 생략',()=>{
+ const {g,b}=makeV();const a={action:'sync',email:b.email,key:b.opt.key,rev:1,watch:{'1:1':'skip','1:2':'applied'}};
+ assert.equal(g.post({...a,key:'bad'}).ok,false);assert.ok(g.post(a).ok);assert.equal(g.post(a).ok,false);g.ctx.notifyNew();assert.equal(g.mails.length,1)
+});
+test('조기 마감과 공고명 변경 알림, 마감 제외',()=>{
+ const {g,rows}=makeV();rows[0].s='신청완료';rows[0].t='교육 종료';g.ctx.notifyNew();assert.match(g.mails[1].body,/신청중 → 신청완료/);assert.match(g.mails[1].body,/교육 1 → 교육 종료/);assert.equal(g.mails[1].body.match(/D-3/g).length,1)
+});
+test('마감일 연장 후 새 날짜에 다시 알림',()=>{
+ const {g}=makeV(),s=g.ctx.rows_()[0];s.opt.week=false;
+ let plan=g.ctx.plan_(s,[rowV(1)],60,{},'2026-12-28',9);assert.equal(plan.sections[0].title,'마감 임박');
+ plan=g.ctx.plan_(s,[rowV(1,'2027-01-01')],60,plan.state,'2026-12-28',10);assert.equal(plan.sections[0].title,'공고 변경');
+ plan=g.ctx.plan_(s,[rowV(1,'2027-01-01')],60,plan.state,'2026-12-29',9);assert.equal(plan.sections[0].title,'마감 임박');
+});

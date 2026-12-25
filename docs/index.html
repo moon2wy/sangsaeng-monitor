@@ -13,10 +13,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225w2">
-<script src="fit.js?v=20261225w2" defer></script>
-<script src="mail.js?v=20261225w2" defer></script>
-<script src="app.js?v=20261225w2" defer></script>
+<link rel="stylesheet" href="style.css?v=20261225alerts3">
+<script src="fit.js?v=20261225alerts3" defer></script>
+<script src="mail.js?v=20261225alerts3" defer></script>
+<script src="app.js?v=20261225alerts3" defer></script>
 </head>
 <body>
 <header class="top">
@@ -100,7 +100,19 @@
           <p id="mailGuess" class="mail-what"></p>
           <label class="field"><span>받을 메일</span><input id="mailTo" type="email" autocomplete="email" placeholder="예: hong@kess.kr"></label>
           <label class="check"><input id="mailFit" type="checkbox"> KESS 적합도가 높은 공고는 키워드가 없어도 받기</label>
-          <label class="check"><input id="mailOk" type="checkbox"> 메일 주소와 위 조건을 알림 발송용으로 저장하는 데 동의합니다.</label>
+          <div class="alertChoices">
+            <b>받을 알림</b>
+            <label><input type="checkbox" id="newsV" checked> 신규 공고 · 등록 직후와 새 공고 수집 시</label>
+            <label><input type="checkbox" id="dueV"> 마감 임박 · 즐겨찾기 및 검토 중인 공고</label>
+            <div id="daysV" hidden><label><input type="checkbox" checked value="7"> D-7</label><label><input type="checkbox" checked value="3"> D-3</label><label><input type="checkbox" checked value="1"> D-1</label></div>
+            <label><input type="checkbox" id="changeV"> 공고 변경 · 신청 기간, 대상, 지역, 제목, 상태의 변경 전후</label>
+            <label><input type="checkbox" id="weekV"> 주간 요약 · 월요일 오전 9시 이후 첫 확인 시</label>
+            <small>변경·요약은 관심 조건과 즐겨찾기·검토 중인 공고에 적용됩니다. 신청 완료·제외 건은 빼고, 내용이 없으면 보내지 않습니다. 시간은 한국 기준입니다.</small>
+            <small id="vInfo" role="status"></small>
+            <button type="button" id="syncV" class="ghost small" hidden>공고 상태 다시 동기화</button>
+            <small id="syncInfo" role="status"></small>
+          </div>
+          <label class="check"><input id="mailOk" type="checkbox"> 메일 주소와 조건을 저장하고 추가 알림 이용 시 이 브라우저의 공고 번호와 상태를 동기화하는 데 동의합니다. 메모는 전송하지 않습니다.</label>
           <p class="mail-what">알림은 받은 공고 메일 맨 아래의 [알림 끄기]로 언제든 끌 수 있고, 끄면 저장된 정보도 삭제됩니다.</p>
           <div class="interest-foot"><small id="mailNote" role="status">확인 메일의 [알림 켜기]를 눌러야 시작됩니다.</small><button type="button" class="primary small" id="mailSend">메일 알림 신청</button></div>
         </fieldset>

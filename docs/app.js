@@ -327,7 +327,7 @@ function card(r,sort){
   if(editing===r.i)main.append(editor(r));
   const act=el('div','acts');
   act.append(
-    iconButton(fav?'on':'',STAR,fav?'즐겨찾기에서 빼기':'즐겨찾기에 넣기',fav,()=>{if(store.fav[r.i]){delete store.fav[r.i];toast('즐겨찾기에서 뺐습니다.');}else{store.fav[r.i]=r;toast('즐겨찾기에 넣었습니다.');}save();render();}),
+    iconButton(fav?'on':'',STAR,fav?'즐겨찾기에서 빼기':'즐겨찾기에 넣기',fav,()=>{if(store.fav[r.i]){delete store.fav[r.i];toast('즐겨찾기에서 뺐습니다.');}else{store.fav[r.i]=r;toast('즐겨찾기에 넣었습니다.');}save();queueSync();render();}),
     iconButton((st||tr?.m?'has ':'')+(editing===r.i?'open':''),NOTE,'검토 상태와 메모',editing===r.i,()=>{editing=editing===r.i?null:r.i;render();}),
     iconButton(read?'read-on':'',CHECK,read?'읽지 않음으로 바꾸기':'읽음으로 표시',read,()=>{if(store.read[r.i])delete store.read[r.i];else store.read[r.i]=1;save();render();}));
   item.append(main,act);return item;
@@ -335,7 +335,7 @@ function card(r,sort){
 function setTrack(r,patch){
   const cur=store.track[r.i]||{s:'',m:''},next={...cur,...patch,r,at:new Date().toISOString()};
   if(!next.s&&!next.m)delete store.track[r.i];else store.track[r.i]=next;
-  save();
+  save();queueSync();
 }
 function editor(r){
   const tr=store.track[r.i]||{s:'',m:''},box=el('div','editor');
@@ -407,28 +407,89 @@ $('#resetFilters').onclick=()=>{for(const id of ['qTitle','qOrg','from','to','ta
 $('#more').onclick=()=>{shown+=PAGE;render();};
 $('#markAll').onclick=()=>{for(const r of open.filter(isNew))store.read[r.i]=1;save();render();toast('새로 발견한 공고를 모두 읽음으로 표시했습니다.');};
 // 관심 설정
-$('#interestEdit').onclick=()=>{const f=$('#interestForm');f.hidden=!f.hidden;$('#interestEdit').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden){f.hidden=true;renderInterestBar();f.hidden=false;$('#mailTo').value=store.mail;guessMail();$('#kwInput').focus();}};
+$('#interestEdit').onclick=()=>{const f=$('#interestForm');f.hidden=!f.hidden;$('#interestEdit').setAttribute('aria-expanded',String(!f.hidden));if(!f.hidden){f.hidden=true;renderInterestBar();f.hidden=false;$('#mailTo').value=store.mail;loadChoices();guessMail();$('#kwInput').focus();}};
 $('#interestForm').onsubmit=e=>{e.preventDefault();store.interest={keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)};save();$('#interestForm').hidden=true;render();toast(store.mail?'저장했습니다. 메일 조건도 바꾸려면 메일 알림을 다시 신청하세요.':'관심 설정을 저장했습니다.');};
 $('#interestReset').onclick=()=>{store.interest=null;save();$('#interestForm').hidden=true;render();toast('기본 관심 설정으로 되돌렸습니다.');};
 // 메일 알림: 관심 설정과 같은 조건을 쓴다 (구글 Apps Script로 보냄. 주소는 config.json의 notify.endpoint)
 const formInterest=()=>({keywords:splitList($('#kwInput').value),orgs:splitList($('#orgInput').value),exclude:splitList($('#exInput').value)});
+const profileKey=KEY+':alerts-v2';
+let profile=null,syncTimer,serverV2=false;
+try{profile=JSON.parse(localStorage.getItem(profileKey))}catch{}
+function watchList(){
+ const w={};for(const id of Object.keys(store.fav))w[id]='fav';
+ for(const [id,tr] of Object.entries(store.track))if(['review','applied','skip'].includes(tr.s))w[id]=tr.s;
+ return w
+}
+function rememberProfile(){
+ try{localStorage.setItem(profileKey,JSON.stringify(profile))}catch{toast('이 기기에서 알림 상태를 저장할 수 없습니다.')}
+}
+function checkOptions(){
+ $('#daysV').hidden=!$('#dueV').checked;
+ $('#syncV').hidden=!profile;
+}
+async function checkService(){
+ try{
+  const r=await fetch(endpoint+'?api=alerts',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  serverV2=(await r.json()).version===2
+ }catch{serverV2=false}
+ $('#vInfo').textContent=serverV2?'알림 설정을 변경한 뒤 아래에서 다시 신청하고 확인 메일을 인증하세요.':'추가 알림 서버 연결 전입니다. 기존 신규 알림만 신청할 수 있습니다.';
+ return serverV2
+}
+function loadChoices(){
+ const s=profile?.prefs||{news:true,days:[]};
+ $('#newsV').checked=s.news;$('#dueV').checked=!!s.days.length;$('#weekV').checked=!!s.week;$('#changeV').checked=!!s.change;
+ for(const x of document.querySelectorAll('#daysV input'))x.checked=!s.days.length||s.days.includes(+x.value);
+ checkOptions();checkService();if(profile)syncStatus(true)
+}
+async function syncStatus(force=false){
+ const cur=profile;if(!cur||!endpoint)return;
+ const watch=watchList(),state=JSON.stringify(watch);
+ if(!force&&state===cur.last)return;
+ const msg=$('#syncInfo');
+ if(Object.keys(watch).length>800){msg.textContent='동기화 한도 800건을 초과했습니다.';return}
+ try{
+  const rev=cur.rev=Math.max(Date.now(),(cur.rev||0)+1);
+  const r=await fetch(endpoint,{method:'POST',body:JSON.stringify({action:'sync',key:cur.key,email:cur.email,watch,rev}),signal:AbortSignal.timeout(25000)});
+  const result=await r.json();if(profile!==cur||cur.rev!==rev)return;
+  if(result.ok){cur.last=state;rememberProfile()}
+  msg.textContent=result.message;
+  if(!result.ok&&!force)toast('메일 알림 동기화가 필요합니다. 관심·메일 설정을 확인하세요.')
+ }catch{msg.textContent='동기화 실패 · 연결 후 다시 시도하세요.';toast('메일 상태 동기화 실패')}
+}
+function queueSync(){clearTimeout(syncTimer);if(profile)syncTimer=setTimeout(()=>syncStatus(),400)}
+$('#syncV').onclick=()=>syncStatus(true);
+$('#dueV').onchange=checkOptions;
+window.addEventListener('online',queueSync);
+function optionsForMail(){
+ const news=$('#newsV').checked,days=$('#dueV').checked?[...document.querySelectorAll('#daysV input:checked')].map(x=>+x.value):[];
+ return {news,days,change:$('#changeV').checked,week:$('#weekV').checked}
+}
+
 function guessMail(){
   const c={...formInterest(),fit:$('#mailFit').checked},high=fitCfg?.high??101;
   const n=open.filter(r=>isRecent(r)&&MoaMail.wants({...r,s:'신청중',q:fitCfg?KessFit.of(r,fitCfg).score:undefined},c,high)).length;
-  $('#mailGuess').textContent=`최근 ${meta?.newDays||14}일 동안 이 조건에 맞는 새 공고는 ${fmt(n)}건이었습니다. 새 공고가 있을 때만 한 통으로 모아 하루 최대 2번 보냅니다.`;
+  $('#mailGuess').textContent=`최근 ${meta?.newDays||14}일 동안 이 조건에 맞는 새 공고는 ${fmt(n)}건이었습니다. 원하는 알림을 아래에서 선택하세요.`;
 }
 for(const id of ['kwInput','orgInput','exInput','mailFit'])$('#'+id).addEventListener('input',guessMail);
 $('#mailSend').onclick=async()=>{
   const c=formInterest(),to=$('#mailTo'),b=$('#mailSend'),note=$('#mailNote'),body={email:to.value.trim(),...c,fit:$('#mailFit').checked,consent:$('#mailOk').checked};
-  if(!c.keywords.length&&!c.orgs.length&&!body.fit){note.textContent='키워드나 기관을 하나 이상 적어 주세요.';return;}
+  const opt=optionsForMail(),extra=!!(opt.change||opt.week||opt.days.length);
+  if($('#dueV').checked&&!opt.days.length){note.textContent='마감 알림 날짜를 선택하세요.';return}
+  if(!extra&&!opt.news){note.textContent='알림을 하나 이상 선택하세요.';return}
+  if((opt.news||!extra)&&!c.keywords.length&&!c.orgs.length&&!body.fit){note.textContent='키워드나 기관을 하나 이상 적어 주세요.';return;}
   if(!body.email||!to.checkValidity()){note.textContent='받을 메일 주소를 확인해 주세요.';to.focus();return;}
   if(!body.consent){note.textContent='저장 동의에 체크해 주세요.';return;}
   b.disabled=true;note.textContent='신청하는 중';
   try{
+    if(extra){
+      if(!serverV2&&!await checkService())throw Error('대기');
+      body.opt={...opt,watch:watchList(),key:Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')};
+      if(Object.keys(body.opt.watch).length>800){note.textContent='관심 상태를 800건 이하로 줄여 주세요.';return}
+    }
     const r=window.MOA_DEMO?await window.MOA_DEMO.subscribe(body):await (await fetch(endpoint,{method:'POST',body:JSON.stringify(body)})).json();
     note.textContent=r.message||'';
-    if(r.ok){$('#mailOk').checked=false;store.interest=c;store.mail=body.email;save();render();}   // 신청한 조건을 관심 설정으로도 저장
-  }catch{note.textContent='신청하지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';}
+    if(r.ok){profile=extra?{key:body.opt.key,email:body.email.toLowerCase(),prefs:opt,last:JSON.stringify(body.opt.watch)}:null;rememberProfile();checkOptions();$('#mailOk').checked=false;store.interest=c;store.mail=body.email;save();render();}   // 신청한 조건을 관심 설정으로도 저장
+  }catch{note.textContent='신청하지 못했습니다. 메일 서버 연결 상태를 확인하세요.';}finally{b.disabled=false}
   b.disabled=false;
 };
 // 내보내기 메뉴
@@ -472,4 +533,4 @@ $('#wk').onclick=()=>{
  list.append(box)}
  $('#weekly').showModal()
 };
-setup();load();
+setup();load().then(queueSync);
