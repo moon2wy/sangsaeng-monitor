@@ -32,7 +32,8 @@ globalThis.MoaMail=(()=>{
 ${shown.map(r=>`<div style="border-top:1px solid #dfe4ec;padding:12px 0"><a href="${esc(link(r))}" style="color:#1f3faf;font-size:15px;font-weight:bold;text-decoration:none">${esc(r.t)}</a><br><span style="color:#566074">${esc(r.o)} · ${esc(left(r,today))} · ${esc(r.r||'지역 미표기')} · ${esc(r.g)}</span>${why(r)?`<br><span style="color:#2f6f2b">${esc(why(r))}</span>`:''}</div>`).join('\n')}
 ${rest?`<p>외 ${rest}건은 사이트에서 볼 수 있습니다.</p>`:''}
 <p style="border-top:1px solid #dfe4ec;padding-top:12px"><a href="${esc(siteUrl)}" style="color:#1f3faf">상생 모아에서 보기</a></p>
-<p style="color:#6b7385;font-size:12px">등록 조건: ${esc(cond)}<br>신청 자격은 상생누리 원문에서 확인하세요. <a href="${esc(stopUrl)}" style="color:#6b7385">알림 끄기</a></p></div>`;
+<p style="color:#6b7385;font-size:12px">등록 조건: ${esc(cond)}<br>신청 자격은 상생누리 원문에서 확인하세요.</p>
+<p style="border-top:1px solid #dfe4ec;padding-top:14px;margin:14px 0 0"><a href="${esc(stopUrl)}" style="display:inline-block;border:1px solid #8b93a5;border-radius:8px;padding:8px 16px;color:#1c2333;font-weight:bold;text-decoration:none">알림 끄기</a><br><span style="color:#6b7385;font-size:12px">더 받지 않으려면 누르세요. 저장된 메일 주소와 키워드도 삭제됩니다.</span></p></div>`;
     return {subject,text,html};
   }
   return {match,wants,canApply,link,build,esc};
