@@ -55,14 +55,16 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
   const cfg=JSON.parse(JSON.stringify(window.MOA_CONFIG));
   if(!REAL)cfg.interest.orgs=['가상전력공사','가상발전','가상에너지공단'];if(!REAL)cfg.fit.orgs.words=['가상전력공사','가상발전','가상에너지공단'];const endpoint=REAL?cfg.notify.endpoint:'';cfg.notify.endpoint='demo';
   // 실제 공고 버전은 마지막 수집에서 새로 발견한 공고를 빼 두었다가 [새 공고 수집해 보기]를 누르면 보여준다.
-  const ok=REAL?REAL.meta.runs.filter(r=>r.status==='success'):[],cut=REAL?(REAL.live?'9999':ok[0].started):'';
+  const ok=REAL?REAL.meta.runs.filter(r=>r.status==='success'):[];
+  // 마지막 수집에 새 공고가 없었으면, 새 공고가 있었던 가장 최근 수집을 재현한다.
+  const at=REAL?Math.max(0,ok.findIndex((x,i)=>ok[i+1]&&REAL.open.some(r=>r.f&&r.f>=x.started))):0,cut=REAL?(REAL.live?'9999':ok[at].started):'';
   const held=REAL?REAL.open.filter(r=>r.f&&r.f>=cut):[];
   const open=REAL?REAL.open.filter(r=>!(r.f&&r.f>=cut)):OPEN.map(x=>make(x));
   // 지난 공고: 같은 제목을 과거 날짜로 돌려 검색을 시험할 수 있게 한다.
   const archive=REAL?REAL.archive:{};
   if(!REAL)  for(let y=1;y<=4;y++)for(const x of OPEN){const r=make([x[0],x[1],x[2],x[3],x[4],y*365+x[5],x[6]-y*365],'신청완료');(archive[r.d.slice(0,4)]||=[]).push(r);}
-  const runs=REAL?REAL.meta.runs.slice(REAL.live?0:REAL.meta.runs.indexOf(ok[0])+1):[{started:new Date(now-5*3600000).toISOString(),status:'success',message:'신규 2건 (가상 기록)',count:0},{started:new Date(now-17*3600000).toISOString(),status:'success',message:'신규 1건 (가상 기록)',count:0}];
-  let last=REAL?(REAL.live?REAL.meta.lastSuccess:ok[1].finished):new Date(now-5*3600000).toISOString(),sub=null;
+  const runs=REAL?REAL.meta.runs.slice(REAL.live?0:REAL.meta.runs.indexOf(ok[at])+1):[{started:new Date(now-5*3600000).toISOString(),status:'success',message:'신규 2건 (가상 기록)',count:0},{started:new Date(now-17*3600000).toISOString(),status:'success',message:'신규 1건 (가상 기록)',count:0}];
+  let last=REAL?(REAL.live?REAL.meta.lastSuccess:(ok[at+1]||ok[at]).finished):new Date(now-5*3600000).toISOString(),sub=null;
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   function showMail(rows,first){
     const m=MoaMail.build(rows,sub,{siteUrl:'#',stopUrl:'#',today:day(0),first});
