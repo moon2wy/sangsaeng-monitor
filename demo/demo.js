@@ -3,7 +3,11 @@
 //  실제 공고: 만든 시점의 수집 데이터를 담고, 화면 날짜도 그 수집일로 고정한다. 나중에 열어도 마감일이 어긋나지 않는다.
 //  가상 공고: 여는 날을 기준으로 날짜를 만든다.
 const REAL=window.MOA_REAL||null;
-if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.Date=class extends Real{constructor(...a){if(a.length)super(...a);else super(fixed);}static now(){return fixed;}};}
+// 재현할 수집: 새 공고가 있었던 가장 최근 수집. 화면 날짜도 그 수집일로 맞춘다. (수집기로 갱신한 결과는 마지막 수집)
+const ok=REAL?REAL.meta.runs.filter(r=>r.status==='success'):[];
+const at=REAL&&!REAL.live?Math.max(0,ok.findIndex((x,i)=>ok[i+1]&&REAL.open.some(r=>r.f&&r.f>=x.started))):0;
+const shownAt=REAL?(REAL.live?REAL.meta.lastSuccess:ok[at].finished):'';
+if(REAL){const Real=Date,fixed=Real.parse(shownAt)+3600000;window.Date=class extends Real{constructor(...a){if(a.length)super(...a);else super(fixed);}static now(){return fixed;}};}
 (()=>{
   const D=86400000,now=Date.now();
   const day=n=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now+n*D));
@@ -55,9 +59,7 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
   const cfg=JSON.parse(JSON.stringify(window.MOA_CONFIG));
   if(!REAL)cfg.interest.orgs=['가상전력공사','가상발전','가상에너지공단'];if(!REAL)cfg.fit.orgs.words=['가상전력공사','가상발전','가상에너지공단'];const endpoint=REAL?cfg.notify.endpoint:'';cfg.notify.endpoint='demo';
   // 실제 공고 버전은 마지막 수집에서 새로 발견한 공고를 빼 두었다가 [새 공고 수집해 보기]를 누르면 보여준다.
-  const ok=REAL?REAL.meta.runs.filter(r=>r.status==='success'):[];
-  // 마지막 수집에 새 공고가 없었으면, 새 공고가 있었던 가장 최근 수집을 재현한다.
-  const at=REAL?Math.max(0,ok.findIndex((x,i)=>ok[i+1]&&REAL.open.some(r=>r.f&&r.f>=x.started))):0,cut=REAL?(REAL.live?'9999':ok[at].started):'';
+    const cut=REAL&&!REAL.live?ok[at].started:'9999';
   const held=REAL?REAL.open.filter(r=>r.f&&r.f>=cut):[];
   const open=REAL?REAL.open.filter(r=>!(r.f&&r.f>=cut)):OPEN.map(x=>make(x));
   // 지난 공고: 같은 제목을 과거 날짜로 돌려 검색을 시험할 수 있게 한다.
@@ -101,7 +103,7 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
       if(!step){say('(재현) 수집 중에 목록이 바뀌어 중단했습니다. 부분 결과는 저장하지 않고 자동으로 다시 시도합니다. (실제는 10분 뒤)');await wait(2600);}
       const add=step?[]:REAL?held:LATER.map(x=>make([...x,0]));step++;
       if(!REAL)for(const r of add)r.f=new Date().toISOString();
-      open.push(...add);last=REAL?REAL.meta.lastSuccess:new Date().toISOString();runs.unshift({started:last,status:'success',message:`신규 ${add.length}건${REAL?'':' (가상 기록)'}`,count:0});
+      open.push(...add);last=REAL?shownAt:new Date().toISOString();runs.unshift({started:last,status:'success',message:`신규 ${add.length}건${REAL?'':' (가상 기록)'}`,count:0});
       await load();
       const hit=sub?add.filter(wants):[];
       say(add.length?`재시도 성공. 새 공고 ${add.length}건을 찾았습니다.${sub?` 이 중 조건에 맞는 ${hit.length}건만 메일로 보냅니다.`:' 관심 탭에서 메일 알림을 신청하면 알림 메일도 볼 수 있습니다.'}`:'새 공고가 없어 메일을 보내지 않습니다. 처음부터 다시 보려면 새로고침하세요.');
@@ -111,7 +113,7 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
     };
     document.querySelector('#demoClose').onclick=()=>document.querySelector('#demoMail').close();
     if(REAL){
-      const [,m,d]=kstDateOf(REAL.meta.lastSuccess).split('-');
+      const [,m,d]=kstDateOf(shownAt).split('-');
       document.querySelector('#demoInfo').textContent=`${+m}월 ${+d}일에 수집한 실제 공고를 그날 기준으로 보여줍니다. 메일 알림을 신청하면 실제로 메일이 갑니다.`;
       if(REAL.live){document.querySelector('#demoInfo').textContent=`이 PC에서 ${+m}월 ${+d}일에 직접 수집한 공고입니다. 이번에 찾은 새 공고 ${REAL.meta.lastAdded}건은 [새로 발견] 탭에서 볼 수 있습니다.`;document.querySelector('#demoRun').hidden=true;}
       document.addEventListener('click',e=>{if(e.target.closest('a[href="#"]'))e.preventDefault();});
