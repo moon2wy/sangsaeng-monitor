@@ -195,7 +195,7 @@ function renderInterestBar(){
     el('span','lbl','기관'),...(orgs.length?orgs.map(k=>el('span','tag',k)):[el('span','none','없음')]),
     ...(exclude.length?[el('span','lbl','제외'),...exclude.map(k=>el('span','tag off',k))]:[]));
   if(form.hidden){$('#exInput').value=exclude.join(', ');$('#kwInput').value=keywords.join(', ');$('#orgInput').value=orgs.join(', ');}
-  $('#interestNote').textContent=store.interest?'이 기기에서 바꾼 설정입니다.':'기본 설정입니다. 바꾸면 이 기기에만 저장됩니다.';
+  $('#interestNote').textContent=store.interest?'이 기기에서 바꾼 설정입니다.':'기본 설정입니다. 메일 조건 변경 시 다시 신청하세요.';
 }
 function groupKey(r,sort,today){
   if(sort==='fit')return '~f-'+(fitOf(r)?.level||'none');
@@ -348,7 +348,7 @@ function editor(r){
   const memo=el('textarea');memo.rows=2;memo.placeholder='메모 (예: 자격 요건 확인 필요, 11/10 팀장 보고)';memo.value=tr.m||'';memo.setAttribute('aria-label','메모');
   let t;memo.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>setTrack(r,{m:memo.value.trim()}),400);});
   const done=el('button','ghost small','닫기');done.onclick=()=>{setTrack(r,{m:memo.value.trim()});editing=null;render();};
-  const foot=el('div','editor-foot');foot.append(el('small','','이 기기에만 저장됩니다'),done);
+  const foot=el('div','editor-foot');foot.append(el('small','','메모는 이 기기에만 저장됩니다'),done);
   box.append(seg,memo,foot);
   setTimeout(()=>{if(document.activeElement===document.body)memo.focus({preventScroll:true});},0);
   return box;
