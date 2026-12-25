@@ -292,3 +292,5 @@ footer ol{padding-left:18px;margin:8px 0}
   .sync{order:1}
   .tabs{order:2}
 }
+.wkbar{display:flex;gap:10px;margin:10px 0;flex-wrap:wrap}.wkbar button,#rules button,#weekly button{padding:9px 14px;border:1px solid #8596a9;border-radius:9px;cursor:pointer}#weekly,#rules{width:min(740px,94vw);max-height:84vh;overflow:auto;padding:24px}#fields textarea{display:block;width:100%;min-height:68px;margin:6px 0 14px;padding:8px;font:inherit}#weekly summary{font-weight:bold;padding:14px 0;cursor:pointer}.wkrow{padding:12px 0;border-top:1px solid #8996a455;font-size:13px}.wkrow a{display:block;font-size:16px;font-weight:700;margin:5px 0;color:#3369b3}#wkstats{font-weight:700;color:#3d8e38}
+#weekly form{float:right}

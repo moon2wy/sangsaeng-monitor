@@ -7,14 +7,17 @@ globalThis.KessFit=(()=>{
     :text.toLowerCase().includes(w.toLowerCase()));
   function level(score,cfg){return score>=cfg.high?'high':score>=cfg.mid?'mid':'low';}
   function score(r,cfg){
-    const title=r.t||'',org=r.o||'',plus=[],minus=[];let n=cfg.base||0;
+    const norm=x=>(x||'').normalize('NFKC').replace(/\s+/g,'').replace(/&amp;/gi,'&'),title=norm(r.t),org=norm(r.o),plus=[],minus=[];let n=cfg.base||0;
     // 여러 분야에 걸치면 가장 큰 것은 전부, 나머지는 절반만 더한다.
-    const hits=(cfg.groups||[]).map(g=>({...g,word:find(title,g.words)})).filter(g=>g.word).sort((a,b)=>b.weight-a.weight);
+    const hits=(cfg.groups||[]).map(g=>({...g,word:find(r.t||'',g.words)||find(title,g.words)})).filter(g=>g.word).sort((a,b)=>b.weight-a.weight);
     hits.forEach((g,i)=>{n+=i?g.weight/2:g.weight;plus.push(`${g.label}(${g.word})`);});
-    const partner=find(org,cfg.orgs?.words);if(partner){n+=cfg.orgs.weight;plus.push('전력·에너지 기관');}
-    const tw=cfg.targets?.[r.g];if(tw)n+=tw;
-    if(tw>0)plus.push('신청대상 제한 없음');else if(tw<0)minus.push(`${r.g} 전용일 수 있음`);
-    const only=find(title,cfg.partnerOnly?.words);if(only){n+=cfg.partnerOnly.weight;minus.push(`제목에 '${only}' 문구`);}
+    const known=find(org,cfg.priorityOrgs?.words),partner=find(org,cfg.orgs?.words);
+    if(known){n+=cfg.priorityOrgs.weight;plus.push('우선 검토 기관');}else if(partner){n+=cfg.orgs.weight;plus.push('전력·에너지 기관');}
+    const tw=cfg.targets?.[r.g];const restricted=r.g==='협력사 지원'||r.g==='계열사 오픈'||find(title,cfg.partnerOnly?.words);
+    if(tw && !(tw>0&&restricted))n+=tw;
+    if(restricted)minus.push('지원 자격 확인 필요');
+    if(tw>0&&!restricted)plus.push('신청대상 제한 없음');else if(tw<0)minus.push(`${r.g} 전용일 수 있음`);
+    const only=find(title,cfg.partnerOnly?.words);if(only&&cfg.partnerOnly.weight){n+=cfg.partnerOnly.weight;minus.push(`제목에 '${only}' 문구`);}
     const parts=(r.r||'').split(',').map(x=>x.trim()).filter(Boolean),rg=cfg.regions;
     if(rg&&parts.length){
       if(parts.includes('전국')||parts.some(x=>rg.near.includes(x)))n+=rg.nearWeight;
@@ -25,9 +28,7 @@ globalThis.KessFit=(()=>{
     n=Math.max(0,Math.min(100,Math.round(n)));
     return {score:n,level:level(n,cfg),reasons:[...minus,...plus].slice(0,4)};
   }
-  // 수집기가 계산해 둔 값(q·y)이 있으면 그대로, 없으면 바로 계산한다.
   function of(r,cfg){
-    if(Number.isFinite(r.q))return {score:r.q,level:level(r.q,cfg),reasons:r.y||[]};
     return score(r,cfg);
   }
   return {score,of,level};

@@ -13,10 +13,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261225e">
-<script src="fit.js?v=20261225e" defer></script>
-<script src="mail.js?v=20261225e" defer></script>
-<script src="app.js?v=20261225e" defer></script>
+<link rel="stylesheet" href="style.css?v=20261225w2">
+<script src="fit.js?v=20261225w2" defer></script>
+<script src="mail.js?v=20261225w2" defer></script>
+<script src="app.js?v=20261225w2" defer></script>
 </head>
 <body>
 <header class="top">
@@ -64,6 +64,9 @@
   </aside>
 
   <main>
+<div class="wkbar"><button id="wk" class="primary" disabled>주간 공고 확인</button><button id="prefs">추천 기준 설정</button></div>
+<dialog id="weekly"><form method="dialog"><button>닫기</button></form><h2>주간 공고 확인</h2><p id="wkstats"></p><p>최근 7일 등록분 · 진행 중 자료 기준 · 신청 자격은 원문에서 확인하세요.</p><div id="wklist"></div></dialog>
+<dialog id="rules"><form method="dialog"><button>닫기</button></form><h2>추천 기준 설정</h2><p>이 브라우저의 화면에만 적용됩니다. 쉼표로 구분하세요. 메일 조건은 관심·메일 설정에서 변경합니다.</p><div id="fields"></div><button id="applyRules" class="primary">저장</button> <button id="resetRules">기본값 복원</button></dialog>
     <div class="controls">
       <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="qTitle" type="search" placeholder="프로그램명이나 기관명으로 찾기" aria-label="프로그램명이나 기관명으로 찾기" enterkeyhint="search"></label>
       <button id="filterToggle" class="filter-toggle" aria-expanded="false" aria-controls="filters">필터<span id="filterCount"></span></button>

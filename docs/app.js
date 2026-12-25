@@ -75,7 +75,7 @@ async function load(){
   try{
     const [m,cfg]=await Promise.all([getJSON('data/meta.json',Date.now()),getJSON('config.json',Date.now()).catch(()=>null)]);
     if(cfg?.interest)defaults={keywords:splitList((cfg.interest.keywords||[]).join(',')),orgs:splitList((cfg.interest.orgs||[]).join(',')),exclude:splitList((cfg.interest.exclude||[]).join(','))};
-    if(cfg){fitCfg=cfg.fit||null;endpoint=cfg.notify?.endpoint||'';fitCache=new WeakMap();}
+    if(cfg){baseRules=cfg.fit;restoreRules();endpoint=cfg.notify?.endpoint||'';fitCache=new WeakMap();}
     const changed=!meta||m.lastAttempt!==meta.lastAttempt||m.lastSuccess!==meta.lastSuccess;
     meta=m;loadedAt=Date.now();
     if(changed){open=await getJSON('data/open.json',m.lastAttempt||'0');archive=null;archiveLoading=null;}
@@ -242,6 +242,7 @@ function sortRows(rows,sort){
 }
 let lastRows=[];
 function render(){
+  $('#wk').disabled=!meta?.lastSuccess||!fitCfg;
   if(!meta)return;
   const applying=open.filter(r=>r.s==='신청중');
   const visible=open.filter(r=>!isSkipped(r));
@@ -319,6 +320,7 @@ function card(r,sort){
   facts.append(fact('신청',range(r.as,r.ae)),fact('지원',range(r.ss,r.se)),fact('지역',r.r||'미표기'),fact('대상',r.g||'미표기'),fact('진행',r.p||'미표기'));
   if(r.f&&sort!=='found')facts.append(fact('발견',when(r.f)));
   const f=fitOf(r);main.append(meta,a);
+  if(f)main.append(el('small','', '지원 자격은 공고 원문 확인'));
   if(f&&f.level!=='low'){const p=el('p','fit '+f.level);p.append(el('b','',`적합도 ${f.score}`),el('span','',FIT_NAME[f.level]),el('span','why',f.reasons.join(' · ')));main.append(p);}
   main.append(facts);
   if(tr?.m&&editing!==r.i)main.append(el('p','memo',tr.m));
@@ -438,4 +440,36 @@ $('#downloadCsv').onclick=()=>{$('#exportMenu').hidden=true;downloadCsv();};
 // 폰에서 다시 열었을 때 5분이 지났으면 새 데이터 확인
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-loadedAt>5*60000)load();});
 
+let baseRules;
+const ruleKey=KEY+':weights2';
+function groups(c){return [c.priorityOrgs,c.orgs,...c.groups]}
+function restoreRules(){
+ fitCfg=structuredClone(baseRules);
+ try{const a=JSON.parse(localStorage.getItem(ruleKey));if(a)groups(fitCfg).forEach((g,i)=>{if(Array.isArray(a[i]))g.words=a[i]})}catch{}
+}
+$('#prefs').onclick=()=>{
+ if(!baseRules)return;
+ $('#fields').replaceChildren(...groups(fitCfg).map((g,i)=>{
+ const l=document.createElement('label'),v=document.createElement('textarea');
+ l.textContent=(g.label||['우선 검토 기관','전력·에너지 기관'][i])+' +'+g.weight;v.value=g.words.join(', ');l.append(v);return l}));
+ $('#rules').showModal()
+};
+function changeRules(reset){
+ try{if(reset)localStorage.removeItem(ruleKey);else localStorage.setItem(ruleKey,JSON.stringify([...document.querySelectorAll('#fields textarea')].map(x=>x.value.split(',').map(w=>w.trim().replace(/\s+/g,'')).filter(Boolean))))}catch{return toast('저장 불가')}
+ restoreRules();fitCache=new WeakMap();$('#rules').close();render()
+}
+$('#applyRules').onclick=()=>changeRules(false);$('#resetRules').onclick=()=>changeRules(true);
+$('#wk').onclick=()=>{
+ const end=new Date(Date.parse(meta.lastSuccess)+9*3600000).toISOString().slice(0,10);
+ const start=new Date(Date.parse(end)-6*DAY).toISOString().slice(0,10);
+ const recent=open.filter(r=>r.d>=start&&r.d<=end),eligible=recent.filter(MoaMail.canApply);
+ const picks=eligible.filter(isPick).sort((a,b)=>fitOf(b).score-fitOf(a).score);
+ $('#wkstats').textContent=start+' ~ '+end+'  |  등록 '+recent.length+'건 · 신청 중/예정 '+eligible.length+'건 · 추천 '+picks.length+'건';
+ const list=$('#wklist');list.replaceChildren();
+ for(const [title,arr] of [['우선 검토',picks],['기타 신청 중·예정',eligible.filter(r=>!isPick(r))],['신청 종료 등',recent.filter(r=>!MoaMail.canApply(r))]]){
+ const box=document.createElement('details');box.open=arr===picks;box.append(el('summary','',title+' '+arr.length+'건'));
+ for(const r of arr){const line=el('article','wkrow'),a=el('a','',r.t),f=fitOf(r);a.href=url(r);a.target='_blank';a.rel='noopener noreferrer';line.append(el('small','',r.d+' 등록 · '+r.o+' · '+r.s+' · 마감 '+(r.ae||'미표기')),a,el('div','', [r.g,r.r,f&&f.score+'점',f&&f.reasons.join(' · ')].filter(Boolean).join(' / ')));box.append(line)}
+ list.append(box)}
+ $('#weekly').showModal()
+};
 setup();load();
