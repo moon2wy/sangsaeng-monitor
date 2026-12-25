@@ -18,7 +18,7 @@ export function buildDemo(real=false){
   const safe=s=>s.replace(/<\/script/gi,'<\\/script'),tag=s=>`<script>\n${safe(s)}\n</script>`;
   const must=(s,a,b)=>{if(!(a instanceof RegExp?a.test(s):s.includes(a)))throw Error('심사용 변환 실패: '+a);return s.replace(a,()=>b);};
   let h=read('docs/index.html');
-  h=must(h,/<meta http-equiv="Content-Security-Policy"[^>]*>/,`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">`);
+  h=must(h,/<meta http-equiv="Content-Security-Policy"[^>]*>/,`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src ${real?'https://script.google.com https://script.googleusercontent.com':"'none'"}; base-uri 'none'; form-action 'none'">`);
   h=h.replace(/<link rel="(?:preconnect|stylesheet)"[^>]*>\n/g,'').replace(/<script src="[^"]*" defer><\/script>\n/g,'');
   h=must(h,'</head>',`<style>\n${read('docs/style.css')}\n${read('demo/demo.css')}</style>\n</head>`);
   h=must(h,'<title>상생 모아</title>','<title>상생 모아 (심사용)</title>');

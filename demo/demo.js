@@ -1,5 +1,5 @@
 'use strict';
-// 심사용 버전: 인터넷 없이 여는 한 파일. 두 가지로 만든다(tools/build.mjs).
+// 심사용 버전: 한 파일로 여는 화면. 실제 공고 버전은 메일 알림 신청만 실제 서버(구글 Apps Script)로 보낸다. 두 가지로 만든다(tools/build.mjs).
 //  실제 공고: 만든 시점의 수집 데이터를 담고, 화면 날짜도 그 수집일로 고정한다. 나중에 열어도 마감일이 어긋나지 않는다.
 //  가상 공고: 여는 날을 기준으로 날짜를 만든다.
 const REAL=window.MOA_REAL||null;
@@ -53,7 +53,7 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
   let id=0,step=0;
   const make=([t,c,o,r,g,reg,due,found],s='신청중')=>{const x={i:`9000:${++id}`,t:'(가상) '+t,c,o,r,g,as:day(-reg),ae:day(due),ss:day(due+7),se:day(due+187),s,p:s==='신청중'?'모집중':'종료',d:day(-reg)};if(found!==undefined)x.f=new Date(now-found*D).toISOString();return x;};
   const cfg=JSON.parse(JSON.stringify(window.MOA_CONFIG));
-  if(!REAL)cfg.interest.orgs=['가상전력공사','가상발전','가상에너지공단'];if(!REAL)cfg.fit.orgs.words=['가상전력공사','가상발전','가상에너지공단'];cfg.notify.endpoint='demo';
+  if(!REAL)cfg.interest.orgs=['가상전력공사','가상발전','가상에너지공단'];if(!REAL)cfg.fit.orgs.words=['가상전력공사','가상발전','가상에너지공단'];const endpoint=REAL?cfg.notify.endpoint:'';cfg.notify.endpoint='demo';
   // 실제 공고 버전은 마지막 수집에서 새로 발견한 공고를 빼 두었다가 [새 공고 수집해 보기]를 누르면 보여준다.
   const ok=REAL?REAL.meta.runs.filter(r=>r.status==='success'):[],cut=REAL?(REAL.live?'9999':ok[0].started):'';
   const held=REAL?REAL.open.filter(r=>r.f&&r.f>=cut):[];
@@ -80,9 +80,16 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
       const y=path.match(/archive-(\d{4})/);return y?archive[y[1]]||[]:Promise.reject(Error(path));
     },
     async subscribe(b){
-      await wait(300);
       if(!b.keywords.length&&!b.orgs.length&&!b.fit)return {ok:false,message:'키워드나 기관을 하나 이상 넣어 주세요.'};
-      sub=b;showMail(open.filter(wants).map(scored),true);
+      const preview=()=>{sub=b;showMail(open.filter(wants).map(scored),true);};
+      if(endpoint){
+        let r;
+        try{r=await (await fetch(endpoint,{method:'POST',body:JSON.stringify(b)})).json();}
+        catch{preview();return {ok:false,message:'메일 서버에 연결하지 못해 미리보기만 보여드렸습니다. 인터넷 연결이나 회사 보안 설정을 확인해 주세요.'};}
+        if(r.ok)sub=b;
+        return r;
+      }
+      await wait(300);preview();
       return {ok:true,message:'등록했습니다. 위의 [새 공고 수집해 보기]를 누르면 새 공고 메일을 볼 수 있습니다.'};
     }
   };
@@ -103,7 +110,7 @@ if(REAL){const Real=Date,fixed=Real.parse(REAL.meta.lastSuccess)+3600000;window.
     document.querySelector('#demoClose').onclick=()=>document.querySelector('#demoMail').close();
     if(REAL){
       const [,m,d]=kstDateOf(REAL.meta.lastSuccess).split('-');
-      document.querySelector('#demoInfo').textContent=`${+m}월 ${+d}일에 수집한 실제 공고를 그날 기준으로 보여줍니다. 인터넷 없이 열립니다.`;
+      document.querySelector('#demoInfo').textContent=`${+m}월 ${+d}일에 수집한 실제 공고를 그날 기준으로 보여줍니다. 메일 알림을 신청하면 실제로 메일이 갑니다.`;
       if(REAL.live){document.querySelector('#demoInfo').textContent=`이 PC에서 ${+m}월 ${+d}일에 직접 수집한 공고입니다. 이번에 찾은 새 공고 ${REAL.meta.lastAdded}건은 [새로 발견] 탭에서 볼 수 있습니다.`;document.querySelector('#demoRun').hidden=true;}
       document.addEventListener('click',e=>{if(e.target.closest('a[href="#"]'))e.preventDefault();});
       return;
