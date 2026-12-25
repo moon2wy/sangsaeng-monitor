@@ -85,7 +85,7 @@ async function main(){
         writeResult(db,html);log(` "${VIEW}"을 갱신했습니다. 화면을 엽니다.`);openFile(html);
       }catch(e){log(`\n 수집하지 못했습니다: ${e.message.replace(/ · 10분 뒤.*/,'')}`);if(db)setMeta(db,'retryAt','');console.log(' 기존 자료는 그대로입니다. 인터넷 연결을 확인하고 다시 해 보세요. 회사 보안 설정이 접속을 막을 수도 있습니다.');}
       finally{try{db?.close();}catch{}}
-    }else if(c==='3'){for(const s of ['','-wal','-shm'])rmSync(dbFile+s,{force:true});writeFileSync(html,buildDemo(true));console.log(' 수집한 자료를 지우고 화면을 제출할 때 상태로 되돌렸습니다.');}
+    }else if(c==='3'){for(const s of ['','-wal','-shm'])rmSync(dbFile+s,{force:true});writeFileSync(html,buildDemo());console.log(' 수집한 자료를 지우고 화면을 제출할 때 상태로 되돌렸습니다.');}
     else console.log(' 0에서 3 사이의 번호를 입력해 주세요.');
   }
   rl.close();

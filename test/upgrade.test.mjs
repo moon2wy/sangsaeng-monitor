@@ -95,7 +95,7 @@ test('메일 알림: 확인해야 켜지고, 맞는 새 공고만 한 번씩, �
   g.ctx.notifyNew();assert.equal(g.mails.length,3);
   g.ctx.stopByToken(token);assert.equal(g.cells.length,1);
 });
-test('올려 둔 Code.gs가 최신이고, 심사용 파일은 외부 주소를 부르지 않는다',()=>{
+test('올려 둔 Code.gs가 최신이고, 심사용 파일은 메일 서버 말고는 외부에 접속하지 않는다',()=>{
   assert.equal(readFileSync(join(root,'apps-script/Code.gs'),'utf8').replace(/\r\n/g,'\n'),buildGs());
-  const h=buildDemo();assert.match(h,/connect-src 'none'/);assert.doesNotMatch(h,/<(?:script|link|img)[^>]+(?:src|href)="https?:/);
+  const h=buildDemo();assert.match(h,/connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com;/);assert.doesNotMatch(h,/<(?:script|link|img)[^>]+(?:src|href)="https?:/);
 });
